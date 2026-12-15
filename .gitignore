@@ -1,47 +1,46 @@
-data/
-*.sqlite
-*.sqlite-journal
-# 🔴 СЕКРЕТЫ (владелец, 27.10.2026: «мою базу данных не нужно на гитхаб! она моя там секреты»):
-# базы (*.db) содержат ПУТИ, ИМЕНА и ПАРАМЕТРЫ изделий — в git НЕ идут. Индекс скиллов
-# (agent/skills_index/db/*.db) пересобираемый, тоже вне гита — он тянул пути владельца (Z:).
-*.db
-*.db-journal
-agent/skills_index/db/
-*.bak
+﻿db/
+settings/
+# V221: рабочие папки API-слоя (команды/ответы) — генерируются на месте, в git не идут.
+api/in/
+api/out/
+log/
 __pycache__/
-*.pyc
-diag_test/
-*.pid
-agent_console.log
-hs_err*.log*
-*.tmp
-TEST/
-doctor_*.py
-fix_*.py
-agent_log_*.txt
-agent_trace_*.txt
-crash_*.txt
-/git_sync.log
-/startup.log
-# Настройки окон — персональные пути пользователя, в гит не идут (бэкапы тоже)
-/settings/
-/agent/creo_pdf/settings/
-# Логи инструментов — тоже не в гит (создаются рядом с папкой инструмента)
-/agent/creo_pdf/logs/
-**/logs/
-# Результаты экспортов — это артефакты работы, не код
-/agent/creo_export/out/
-# Архивы/бинарники — крупные артефакты, в git не идут (02.12.2026: 1-ГБ agent/plm_reader.rar
-# залипал push; *.zip/*.exe/*.cubin — сборки Llama/Strata; _trash/ — мусорные папки инструментов)
-*.rar
-*.zip
-*.exe
-*.cubin
-_trash/
-# Вложенный репозиторий llm_router (свой git, по образцу plm_reader)
-llm_router/
-# Вложенный репозиторий chrome_kilo_bridge (свой git, задача 09.12.2026)
-chrome_kilo_bridge/
-# JDK 17 (бинарники, jdk17/lib/modules = 123 МБ > лимита GitHub; поставляется отдельно)
-jdk17/
+scan_cache.json
+settings.json
 
+# PDM-Консоль: страница собирается на месте (V100) — в репозиторий не идёт
+CREO_GRAPH.html
+# V103: порции данных для ленивой загрузки — тоже собираются на месте
+CREO_GRAPH_data.js
+media_cache.json
+_diag/
+pg.log
+pg_out.log
+pg_err.log
+# PDM-Консоль: страница собирается на месте (V100) — в репозиторий не идёт
+CREO_GRAPH.html
+pg.log
+pg_out.log
+pg_err.log
+
+# Архив прошлого окна (раскладка V53, настройки сверху). В git не идёт — но полностью
+# восстановим из истории: git show 04374db:agent/plm_reader/plm_reader.py
+plm_reader_OLD.py
+
+debug/
+# Отладочные скрипты (не в Git)
+
+
+# --- V159 (03.11.2026): GitHub-гигиена по итогам чистки репо.
+# Найдено: 230 МБ garbage (обрывки tmp_obj_* от прерванной операции git) + в истории
+# осели PDF-книги из agent/creo_pdf/_trash/ (папка с мусором в самом имени) и
+# многомегабайтные логи прогонов. Кодом это НЕ читается - только занимает место.
+*.db
+*.db-wal
+*.db-shm
+*_before_*.db
+db/versions/
+_trash/
+*.rar
+last_run_log.txt
+logs/

@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "services": [
-    {"name": "агент", "port": 8765, "required": true, "health": "/health"},
-    {"name": "copy", "port": 8000, "required": false, "health": ""},
-    {"name": "CREOSON", "port": 8080, "required": false, "health": ""},
-    {"name": "Ollama", "port": 11434, "required": false, "health": ""}
-  ]
-}

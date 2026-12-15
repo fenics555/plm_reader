@@ -1,7 +1,0 @@
-# Настройки окна — личное, в гит не идёт (как у plm_reader: settings/)
-gui_settings.json
-__pycache__/
-*.pyc
-# v1 (29.11.2026): рабочие папки API-слоя — генерируются на месте, в git не идут.
-api/in/
-api/out/

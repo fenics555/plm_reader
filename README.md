@@ -1,103 +1,147 @@
-# D:\AI\tools — программы и агент дома
+﻿# plm_reader V241 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
 
-**Обновлено:** 24.09.2026 · Полный каталог с паспортами: `agent\dev\PROGRAM_REGISTRY.md`
-**Куда что кладётся** (логи, отчёты, урна, конспекты изучения): `D:\AI\repo\CORE\CULTURE_files.md`
+Факты — свежие цитаты из кода (09.12.2026). Исправлено: «57 ключей» (в реестре 44), ссылки на
+несуществующие `fix_plm.py`/`fix_scanner.py`, строка `settings_version` (это `CURRENT_SETTINGS_VERSION = 3`,
+plm_settings.py:27). Бэкап: `data\backup\pre_plm_e3_README.md`.
 
-В каталоге два хозяина:
-- `agent\` — агент (порт 8765) и **все программы дома**, каждая в своей папке;
-- корень — служба дома: `GIT_SYNC.bat` (синхронизация репозиториев), `STOP_ALL.ps1`, `data\`.
+## 1. Назначение
+- `plm_scanner.py` — «ЕДИНСТВЕННЫЙ, кто читает файлы Creo» (стр. 2), по КАРТЕ `#UGC_TOC`, «ОДИН раз в
+  RAM (дисковый кеш ЗАПРЕЩЁН)» (стр. 4–5); Creo не запускается, CREOSON не нужен.
+- Данные — SQLite-база `db\plm_reader.db`; показ — HTML-витрина `plm_graph.py` + `plm_graph_page.html`
+  и Tk-окно. `engine.py` читает базу, публикует черновик скана, файлы Creo НЕ читает (стр. 7–8).
 
-## Что значит «автономная программа»
-Автономная = запускается сама и работает **без агента**:
-1) всё своё — в своей папке (движок, `.bat`, собственный `README.md`);
-2) живой Creo нужен, только если это прямо написано в таблице ниже (подключение к **уже запущенному** Creo, без CREOSON);
-3) ничего не берёт из кода агента (`core.py`, `*_tools.py`), настройки — свои файлы;
-4) логи пишет в `D:\AI\log\<имя>\`, бэкапы держит рядом в `_pre\`;
-5) у каждой свой **README.md** (образец для подражания — `agent\creo_pdf\README.md`).
+## 2. Архитектура
+Сканер пишет только свои таблицы (стр. 6–10); связи — `plm_build_links.py`; показ — `plm_graph.py`.
+Закон скана:
+- «ПИШЕМ ВСЁ, что вернул сканер (закон: ничего не отбрасывать)» (стр. 1514);
+- «НЕ изменился (размер+время[+хэш]) — НЕ читаем и не трогаем» (engine.py:2402; `_scan_unchanged`,
+  engine.py:2391); при `scan_verify_hash` — SHA-256 против `meta` (`sha:<путь>`);
+- перед записью файл чистится по `path` — перескан ЗАМЕНЯЕТ, не накапливает (стр. 1532–1546);
+- V225: буфер строк на таблицу, затем `executemany` (стр. 1523, 1736–1739); `except: pass` на DELETE —
+  счётчик `_del_err` (стр. 1529).
 
-## A. Автономные, живой Creo НЕ нужен
-| Программа | Папка / файл | Чем живёт | Запуск | README |
+БД: `plm_schema.py` — единый источник схемы, 33 таблицы (счётчик `CREATE TABLE`), `media` (BLOB,
+`sha UNIQUE`) и `occurrences` (вхождения) — стр. 172/33; тест `tests/test_schema_parity.py` (33/33).
+Журнал — `journal_mode=WAL` + `busy_timeout=5000` (plm_database.py:206–207, «Единый журнал — WAL»,
+владелец 09.12.2026).
+
+Схема версионируется: `SCHEMA_VERSION = 7` (plm_database.py:69); пошаговые `MIGRATIONS` 0→7, каждая —
+`CREATE/ADD/INDEX IF NOT EXISTS` + обязательный бэкап `backup/pre_migrate_*`. `_mig_4_to_5` делает
+таблицу `media` (BLOB превью) штатной, `_mig_5_to_6` — статусы/систему/FTS5, `_mig_6_to_7` —
+`occurrences`; их создаёт любой `migrate()`/`auto_maintain`, а не только `engine.connect`.
+
+Превью старых баз: `plm_db_worker.py` — кэш→BLOB (A1), добор из CAD порциями (A2), безопасная уборка
+в урну ТОЛЬКО после проверки `media` (B). Урна по умолчанию — `<папка_базы>/urn_legacy_previews/<ts>/`.
+Автотик подключён в `auto_maintain` (настройка `db_worker_auto`), сбои не ломают скан.
+
+HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767 на 127.0.0.1, аргумент или
+`PLM_PREVIEW_PORT` (стр. 5, 92–97); fallback без BLOB — `media_cache.json` + папка `media`; порт 8765 и
+витрину `ui\*`, `web\*` не трогает (стр. 4). V227 — JSON-мосты превью-работника:
+`GET /api/db_worker/diagnose` и `POST /api/db_worker/run` (`{"apply":true,"phases":"A1,A2,B|all","batch":N}`;
+без `apply:true` — только план).
+
+Витрина: карточки узлов; фильтры `fm` (материал), `fd` (обозначение), `fr` (ревизия), `fdate` (дата)
+(plm_graph_page.html:479–484); «показано N из M» при обрезке (стр. 579); каналы `db`, `inherit`, `dwg`,
+`mfg` (plm_graph.py:288–303; plm_build_links.py:86–94).
+
+## 3. Настройки — 47 записей `SETTINGS_SPEC` (plm_settings.py:140–234)
+Дефолты — из `DEFAULT_SETTINGS` (стр. 28–132). Группы: С=СКАН, П=ПОКАЗ, СБ=СБОРКА, ПР=ПРЕВЬЮ, ПА=ПАРАМЕТРЫ.
+
+| гр | ключ | тип | дефолт | что меняет |
 |---|---|---|---|---|
-| **dup_scan** (двойники) | `agent\dup_scan` | sha1 по содержимому; `--apply` → `_trash_dup`; **окно с настройками** | `dup_scan_gui.bat` (окно) / `dup_scan.bat <папка> [--apply]` | ✅ |
-| **cmnm_scan** (внутренние имена) | `agent\cmnm_scan` | поле `#- CMNM` против имени файла (модель не откроется, если расходятся); **окно с настройками**, экспорт CSV | `cmnm_scan_gui.bat` (окно) / `cmnm_scan.bat <папка>` | ✅ |
-| **make_lst** (ограничения параметров) | `agent\make_lst` | собирает `list.lst` (cp1251) + бэкап прежнего; **окно с настройками**, сверка с шаблонами | `make_lst_gui.bat` (окно) / `make_lst.bat [--dry]` | ✅ |
-| **config_audit** (аудит config.pro) | `agent\config_audit` | проверяет **каждый путь** config.pro на диске; **окно с настройками**, CSV | `config_audit_gui.bat` (окно) / `config_audit.bat` | ✅ |
-| **navigator** (НАВИГАТОР) | `agent\navigator` | поиск по индексу дома → **деталировка** из `bom` → **PDF с «рыбьим глазом»** (PyMuPDF); только чтение; настройки `agent\data\navigator_settings.json`, журнал `D:\AI\log\navigator` | `navigator_gui.bat` (окно) / `python navigator.py find\|bom\|pdf` (коды 0/1/2) | ✅ |
-| **orphan_scan** (чертежи-сироты) | `agent\orphan_scan` | нужны базы дома `data\agent.sqlite`, `data\harvest.db` и `Z:\PTC\Work\search.pro`; **окно с настройками** (настройки в `data\orphan_scan_settings.json`), CSV, полный список сирот в логе; **визард в витрине** `/wiz_orphan_preview` | `orphan_scan_gui.bat` (окно) / `orphan_scan.bat "<папка>"` (код выхода 2 = нечего проверять) | ✅ |
-| **log_clean** (УБОРКА ЛОГОВ) | `agent\log_clean` | убирает логи старше срока (**по умолчанию — в корзину**, не навсегда); **окно с настройками**, срок по каждому каталогу | `log_clean_gui.bat` (окно) / `log_clean.bat --apply` | ✅ |
-| **purge_versions** (ЧИСТИЛЬЩИК версий) | `agent\purge_versions` | переносит лишние версии Creo в бэкап (**ничего не удаляет**); **окно с настройками** | `purge_gui.bat` (окно) / `purge_versions.bat -r <папка> -k 2` | ✅ |
-| **copy_server** | `agent\copy` | служба копирования/переименования для веб-страниц дома, порт **8000**; **окно управления** (порт, старт/стоп, страница, лог) | `copy_gui.bat` (окно) / `python copy_server.py --port N` | ✅ |
-| **excel** (спецификации XLSX) | `agent\excel` | **модули** сборки/чтения XLSX без внешних библиотек + **окно просмотра** спецификации | `excel_gui.bat` (окно) | ✅ |
-| **skills_check** (проверка скиллов) | `agent\dev` | шапки скиллов, дубли, «краши» + эталон; **окно** с живым выводом | `dev\skills_check_gui.bat` / `python dev\skills_check.py` | ✅ |
-| **plm_reader** (данные изделий из файлов) | `agent\plm_reader` | читает `.prt/.asm/.drw` напрямую (**без Creo**): обозначение/наименование/материал/объём/роль/ревизия + история изменений; **окно** с фильтром, сортировкой, выбором столбцов, CSV; настройки — `settings.json` рядом | `plm_reader_gui.bat` (окно) / `plm_reader.bat --folder "Z:\PTC\Work" --csv items.csv` | ✅ |
-| **llm_router** (единый AI-роутер) | `..\llm_router` (вне `agent\`, свой git-репо) | HTTP-порт **11510** (Ollama- и OpenAI-совместимый вход) + файловый API `api\in|out` (23 команды); менеджер памяти «одна тяжёлая модель на дом» (Ollama `keep_alive=0` / гашение Strata по control-порту); ключ Strata из native-instance | `llm_router_api.bat` (батник-сервер) / `python llm_router.py` (порт) | ✅ |
-| **excel** (export/import) | `agent\excel` | XLSX **без внешних библиотек** (модули для спецы) | импортируется кодом | — |
+| С | max_size_mb | int | 24 | порог размера |
+| С | recurse | bool | true | подпапки |
+| С | latest_only | bool | true | фильтр показа (скан берёт все итерации) |
+| С | depth | int | 0 | глубина (0 = все) |
+| С | full | bool | false | полный скан |
+| С | scan_verify_hash | bool | false | сверка SHA-256 |
+| С | auto_refresh | bool | true | автообновление |
+| С | show_limit | int | 50000 | строк за раз |
+| С | purge_keep | int | 2 | версий (Purge) |
+| С | write_mentions | bool | true | mentions (39% базы) |
+| П | graph_graph_layout | choice | row | строй графа |
+| П | graph_card_layout | choice | row | строй связей |
+| П | graph_depth | int | 3 | уровней |
+| П | graph_nodes_max | int | 120 | узлов |
+| П | graph_children_max | int | 25 | связей у узла |
+| П | graph_list_max | int | 800 | строк |
+| П | graph_links_max | int | 120 | связей в карточке |
+| П | graph_card_h | int | 230 | карточка, px |
+| П | graph_thumb | int | 40 | миниатюра, px |
+| П | graph_page_nodes | int | 60000 | узлы страницы |
+| П | graph_chunk_nodes | int | 1200 | порция узлов |
+| П | lazy_first_chunk | int | 1500 | строк сразу |
+| П | graph_open_browser | bool | true | браузер |
+| П | graph_show_loose | bool | true | одиночки |
+| П | river_step | choice | неделя | шаг бинов |
+| П | river_periods | int | 0 | периоды (0=вся) |
+| П | river_top | int | 10 | потоки |
+| П | river_new | bool | false | новые |
+| СБ | post_scan_build_links | bool | true | links |
+| СБ | post_scan_build_graph | bool | true | граф-связи |
+| ПР | graph_media | bool | true | ПР |
+| ПР | graph_image_mode | choice | auto | auto/pict/draw/none |
+| ПР | graph_media_limit | int | 0 | предел превью |
+| ПР | graph_scan_budget | int | 120 | бюджет, сек |
+| ПР | db_worker_auto | bool | true | авто-добор превью в BLOB после скана |
+| ПР | db_worker_batch | int | 300 | CAD-файлов за один проход добора |
+| ПР | db_worker_urn | text | "" | урна старых превью (пусто = рядом с базой) |
+| ПА | param_layout | choice | col | в строку / под столб |
+| ПА | param_glue | text | ` · ` | разделитель |
+| ПА | param_max | int | 0 | максимум (0=все) |
+| ПА | param_pick | list | [] | только эти |
 
-## B. Автономные, нужен ЖИВОЙ Creo (JLINK, без CREOSON)
-| Программа | Папка | Что делает | Запуск | README |
-|---|---|---|---|---|
-| **creo_pdf** | `agent\creo_pdf` | скан и обновление PDF чертежей; окно с настройками и отчётом | `creo_pdf_gui.bat` | ✅ |
-| **creo_export** | `agent\creo_export` | выгрузка из живой сессии: step, iges, vrml, pdf, neutral, dxf3d, stl; **окно с настройками** | `creo_export_gui.bat` (окно) / `creo_export.bat <формат> <модель>` | ✅ |
-| **creo_comb** (чесалка) | `agent\creo_comb` | параметры/уравнения/ограничения: `tpl-plan`, `refs`, `roles`, `scan`, `add`, `typcheck`…; **окно режимов** | `creo_comb_gui.bat` (окно) / `creo_comb.bat <режим> [папка]` | ✅ |
+СPECIAL (тип `special` не рисуется общим циклом, plm_settings.py:239–242): `db_dir` `""` — папка базы,
+пусто = автопоиск «склад → папка инструмента» (стр. 220–222); `purge_backup_dir` `""` — бэкап Purge
+(пусто = `_purge_backup\ГГГГММДД`); `config_pro` `""` — источник папок Creo; `mirror_keep` 3;
+`mirror_full_only` true; `backup_keep` 3 (engine.py:714).
 
-⚠️ Creo-программы звать **только по полному пути** (живая находка 23.09.2026: при детач-запуске голое имя
-бата может не найтись). Требование одно: Creo **уже запущен** и стартовал из папки боевого `config.pro`.
+## 4. CLI
+- `python plm_reader.py --folder --csv --max-mb --no-recurse --history ФАЙЛ[ы] --history-csv --backfill`
+  (plm_reader.py:523–530); `--backfill` — добор превью в `media` (стр. 532–541).
+- `python plm_reader.py rules-list|rules-preview|rules-check|analog-search|analog-index|geo-index|health [--json]`
+  (V236 bridges, `plm_bridges.py`); `python self_diag.py [--json]` — тот же health через self-diag.
+- `python geo_similarity_worker.py --status | --run | --top МОДЕЛЬ [--topn N] | --stop [--db ПУТЬ] [--batch N] [--rebuild] [--no-fts]`
+  (V237, Этап A2): blended-близость 0.5·текст (`typename`) + 0.3·гео (гистограмма `dim_all`, бакет 1 мм)
+  + 0.2·топология (соседи `graph_edges`); отпечаток — `plm_analog_sig.sim_geo`/`sim_hash` (схема V9),
+  наполнение FTS `plm_search_content`. Тот же движок: `geo-index` через мост, API-команды
+  `geo_index_run`/`geo_index_status`/`geo_similar`, HTTP `/api/plm/geo?model=…&top=N`, состояние
+  `db\.geo_worker.json`, стоп-файл `db\.geo_worker.stop`.
+- `python plm_database.py backfill-media [--db ПУТЬ]` (стр. 33, 2652); без команды — `stats`.
+- `python plm_db_worker.py diagnose | run [--apply] [--batch N] [--urn ПУТЬ] [--db ПУТЬ]` —
+  превью: `diagnose` (RO: без превью/в кэше/сироты) и `run` (A1 кэш→BLOB, A2 порция из CAD, B уборка
+  в `<папка_базы>/urn_legacy_previews/`). Также кнопки в окне «Аудит / БД → Превью (BLOB)».
+- `python plm_http.py [порт]` (аргумент или `PLM_PREVIEW_PORT`).
+- `python engine.py <cmd> [model] [new]` + `--roots --limit --max-mb --n --depth --max-depth --full`
+  (engine.py:4169–4182): scan · check · count · where · changes · tree · rename-plan.
 
-## C. Это НЕ программы, а части агента (сами не работают)
-`agent.py`, `loop.py`, `core.py`, `http_handlers.py`, `settings.py`, `scanner.py`, все `*_tools.py`
-(в т.ч. `creo_tools.py`, `plm_tools.py`, `pdf_tools.py`), `harvest*.py`, `pdf_refresh_*.py`,
-`qa\`, `ui\`, `backup_spec87\` — тело, руки и витрина агента: им нужны агент, его база `data\agent.sqlite`
-и настройки. Отдельно от дома не запускаются.
-## Как перенести автономную программу на другую машину
-1) скопировать **папку целиком** (движок + `.bat` + `README.md`) — у каждой программы всё своё;
-2) на новой машине посмотреть в её README раздел «ПЕРЕНОС» (у `creo_pdf`: свой `pfcasync.jar`,
-   свой `gui_settings.json`, путь к `config.pro`);
-3) логи и бэкапы **не копируются** — они лежат в `D:\AI\log\<имя>\` и в `_pre\` рядом с данными;
-4) Creo-программам нужен работающий Creo (для `creo_pdf` есть кнопка «Запустить Creo (штатно)» —
-   она поднимает Creo с рабочей папкой = папка выбранного `config.pro`);
-5) Java-программы (`creo_pdf`, `creo_export`, `creo_comb`) сами компилируют свой `.class` при первом
-   запуске из `.java` и сами копируют `pfcasync.jar` из своей папки.
+## 5. API
+`plm_api.py` — файловый транспорт `api\in\<имя>.json` → `api\out\<имя>.json` (стр. 4–5), пути от файла
+(стр. 10), реестр `add(cmd, fn, doc, read=True, meta)`; handler `backfill_media` — write;
+V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фазы `A1,A2,B|all`, `batch`) —
+те же 4 моста, что CLI/HTTP/UI; имена в `tool.json` → `commands` для веб-витрины Агента.
+V236: `rules-list` (read), `rules-preview` (read), `rules-check` (read), `analog-search` (read, `json|csv`),
+`analog-index` (write, `start|stop|rebuild|status`; `apply=true` для write-действий), `health` (read) —
+`self_diag.py` / `plm_bridges.py`; HTTP `GET /api/plm/health`; UI common uses `tool.json` commands.
 
-## D. Новое 24.09.2026 (заряд знаний, программы в окне, чистка)
-| Что | Где | Зачем |
-|---|---|---|
-| **`data\programs.json`** | `agent\data\` | **ЕДИНЫЙ СПИСОК ПРОГРАММ ДОМА**: группы (человек / Creo / ИИ / устаревшее), движок, окно, журнал, паспорт, состояние. Отсюда берут данные окно агента и `prog_list`. |
-| **`prog_tools.py`** | `agent\` | Мост «программы ↔ агент»: `prog_list`, `prog_run` (запуск движка в фоне), `prog_state`, `bases_list`, `jobs_show` (5 инструментов). |
-| **`dev\prog_runner.py`** | `agent\dev\` | Обёртка запуска: пишет вывод в `D:\AI\log\<программа>\run_last.txt` и докладывает в **ОБЩИЙ ЖУРНАЛ РАБОТ** (`core.job`): «запущено в фоне» → «завершено code=0 секунд=20.3». |
-| **`D:\AI\log\agent\jobs.log`** | журнал | Ход работ всех программ одной лентой (видно и человеку, и агенту: `jobs_show`). |
-| **`dev\skills_charge.py`** | `agent\dev\` | **ЗАРЯД ЗНАНИЙ**: собирает карту 145 скиллов (`repo\SKILL_CHARGE.md`) и стартовый набор Creo/CREOSON (`repo\SKILL_CHARGE_START.md`). |
-| **`skills_map`** | инструмент | Карта скиллов по домену/подстроке: `skills_map(domain="creo", find="creoson")`; `rebuild=true` — пересобрать. |
-| **Варианты окна** | `agent\ui\variants\` | Три раскладки витрины: `v1_tabs` (вкладки сверху), `v2_side` (боковое меню), `v3_pult` (пульт). Данные живые: `/api/programs`, `/api/bases`, `/api/jobs`. |
-| **`_legacy\`** | `agent\_legacy\` | Устаревшее (не удаляем по канону): старое поколение перепечатки PDF + старая витрина переименования. |
-
-**Заряд знаний:** в режиме ИНЖЕНЕРА промпт агента = манифест + протокол + **стартовый набор** (индекс Creo,
-индекс CREOSON, рутина CREOSON, природа модели, общая карта) + **карта всех скиллов** — ≈95 КБ (окно
-контекста 131 072). В режиме СОБЕСЕДНИКА заряд не грузится (промпт лёгкий). Пересобрать: `python dev\skills_charge.py`.
-
-**Новые маршруты витрины:** `GET /api/programs`, `GET /api/bases`, `GET /api/jobs`, `POST /prog_run`,
-`POST /prog_state`, статика `GET /ui/<файл>` (только `ui\`, без `..` и левых расширений).
-
-## Служба дома (не программы)
-| Что | Зачем |
-|---|---|
-| `GIT_SYNC.bat` | синхронизация репозиториев (задача планировщика `creo-sync`) |
-| `STOP_ALL.ps1` | остановить стек одним махом |
-| `agent\ctl.py up / status / down / --watch` | подъём и сторож стека (Ollama 11434, CREOSON 8080 — по требованию, copy-server 8000, агент 8765) |
-| боевой `CREO-START.bat` | старт Creo из папки боевого `config.pro` (`Z:\PTC\CREO-START\START-STD\`) |
-
-## Правила дома, которые касаются всех программ
-1. **Перед правкой — копия.** Рабочие файлы в `Z:` — только с бэкапом в `БЕКАП\` и записью в `БЕКАП\ЖУРНАЛ.md`.
-2. **Чужие данные — только чтение.** Свои таблицы в базах — с префиксом (`plm_`).
-3. **Логи — в `D:\AI\log\<имя>\`**, временные файлы — в свою урну (`_trash`, `_trash_dup`), не в папку программы.
-4. **Сначала отчёт, потом правка.** Пишущие режимы отделены: `--apply`, `add`, `--empty-first`.
-5. **Паспорт программы — строка в `agent\dev\PROGRAM_REGISTRY.md`** (класс, вход, логи, состояние).
-6. **Тяжёлое железо — только с разрешения хозяина.** Загрузка модели в память, генерация, `ollama create`/`rm` тегов,
-   прогоны по всему складу — сначала **спросить**, потом делать. Живой урок 24.09.2026: «доказательный» прогон
-   выгрузил рабочую модель и сжёг время GPU — это была трата, а не помощь.
-7. **Личные настройки — хозяину.** Окно контекста (`num_ctx`), модель, температура: дом показывает факты
-   (у каждой модели своё окно — `settings_models`, `model_window`) и не навязывает значения.
-8. **Одно место для каждого вида файлов** (карта: `D:\AI\repo\CORE\CULTURE_files.md`): логи — `D:\AI\log\<имя>\`,
-   отчёты — `D:\AI\log\reports\REPORT_<задача>_<исполнитель>_<дата>.md`, временное и вывод проб —
-   `D:\AI\log\urn\<исполнитель>\`, конспекты изучения — `D:\AI\ИЗУЧИТЬ\<тема>\STUDY_NOTES.md`,
-   заготовки скиллов — `D:\AI\repo\CORE\BACKLOG_tools.md`. Сроки хранения — `D:\AI\log\retention.json`,
-   убирает `log_clean` (корзина `_trash_clean`, 7 дней).
+## 6. Обновление / релиз
+- `APP_VERSION` на диске — `V228` (plm_reader.py:37); `version.json` пересобирается из него.
+  V229: ремонт локальных файлов по манифесту (repair) + GUI manifest; V228: P2 — `occurrences` (схема 7), API вариантов/ревизий, `.docx`-экспорт; V227: ВСЕ 4 моста
+  `plm_db_worker` — CLI (`plm_db_worker.py diagnose|run`), файловый API (`db_worker_diagnose`/`db_worker_run`),
+  HTTP (`/api/db_worker/diagnose|run`), UI («Аудит/БД → Превью (BLOB)»); `tool.json` → `commands`.
+  V226: `SCHEMA_VERSION=5` (`_mig_4_to_5`), тик в `auto_maintain`, настройки `db_worker_*`.
+- `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
+  `schema_version`, `files`, `remove`; хеш `sha256` нормализованного (CRLF→LF); `--verify` сверяет
+  манифест с диском, выход 1 при расхождениях (0 = 100% сходимость).
+- **Манифест version.json (обязательно):** любая правка `engine.py`, `plm_api_adapter.py`,
+  `plm_reader.py`, `plm_toolwin.py` или `tool.json` требует пересборки
+  `python make_version_json.py "<notes>"` и `python make_version_json.py --verify`. Иначе обновление
+  на Z/Гит падает с `SHA-256 mismatch: [engine.py, plm_api_adapter.py]`. В окне PLM есть кнопка
+  **«Манифест version.json»** с текущими `version/schema/files`; pre-push автоматически зовёт
+  `--verify` и блокирует push при расхождении.
+- Релизный репозиторий — `fenics555/creo-agent`. Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
+  не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
+- Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
+  `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+): тест 6 — миграция
+  `schema_version=3 → 7` + BLOB + урна; тест 7 — все 4 моста `plm_db_worker` (CLI + файловый API + UI +
+  HTTP `/api/db_worker/diagnose|run`); P2: `smoke_plm_nav.py` проверяет occurrences/variants/revisions/docx/compare.

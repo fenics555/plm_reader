@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "dbs": {"agent": "data/agent.sqlite", "harvest": "data/harvest.db"}
-}

@@ -1,6 +1,0 @@
-# одна папка в строке
-D:\AI\repo
-<WORK_ROOT>
-D:\AI\ИЗУЧИТЬ
-<CREO_START>
-

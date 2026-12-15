@@ -1,9 +1,0 @@
-{
- "dbs": {"agent": "data/agent.sqlite", "harvest": "data/harvest.db"},
- "search_pro": "Z:\\PTC\\Work\\search.pro",
- "work_root": "Z:\\PTC\\Work",
- "mode": "custom",
- "roots": [
-  "D:\\AI\\data\\tmp\\orphan_t3"
- ]
-}
