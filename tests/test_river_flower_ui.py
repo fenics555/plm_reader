@@ -1,0 +1,121 @@
+# -*- coding: utf-8 -*-
+"""test_river_flower_ui.py (Этап 3, V242) — «Река времени» и «Цветок/Роза» витрины 8765.
+
+Проверяет: статику UI (`agent/ui/river.html|flower.html` + `.js`), синтаксис JS
+(`node --check`, если node есть), и ЖИВЫЕ ручки 8765 (`/api/river/events`,
+`/api/river/stream?poll=1`, `/api/flower/graph`) с входом по `agent/login.json`.
+Выход: 0 — ок, 1 — провал.
+"""
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+
+BASE = "http://127.0.0.1:8765"
+HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # plm_reader
+AG = os.path.join(os.path.dirname(HOME), "agent")
+UI = os.path.join(AG, "ui")
+fails = []
+tk = ""
+
+
+def call(path, body=None, method=None, token=None):
+    hdr = {"X-Token": token if token is not None else tk, "Content-Type": "application/json"}
+    req = urllib.request.Request(BASE + path,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers=hdr, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.getcode(), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:
+        return "ERR", str(e).encode()
+
+
+def jcall(path):
+    code, raw = call(path)
+    try:
+        return code, json.loads(raw.decode("utf-8"))
+    except Exception:
+        return code, {}
+
+
+def check(ok, label, info=""):
+    print(("OK  " if ok else "FAIL ") + label + ((" | " + info) if info else ""))
+    if not ok:
+        fails.append(label)
+
+
+# ── 1. Статика UI ──
+for name in ("river.html", "flower.html", "river.js", "flower.js"):
+    p = os.path.join(UI, name)
+    check(os.path.isfile(p), "файл UI: " + name, "%d байт" % (os.path.getsize(p) if os.path.isfile(p) else 0))
+
+
+def _read(name):
+    try:
+        with open(os.path.join(UI, name), encoding="utf-8") as f:
+            return f.read()
+    except Exception:
+        return ""
+
+
+river_html, flower_html = _read("river.html"), _read("flower.html")
+river_js, flower_js = _read("river.js"), _read("flower.js")
+check("river.js" in river_html, "river.html подключает river.js")
+check("flower.js" in flower_html, "flower.html подключает flower.js")
+check("/api/river/events" in river_js and "/api/river/stream" in river_js,
+      "river.js зовёт /api/river/events + /stream")
+check("/api/flower/graph" in flower_js, "flower.js зовёт /api/flower/graph")
+check("<svg" in river_html and "<svg" in flower_html, "обе страницы содержат SVG")
+
+# ── 2. Синтаксис JS (node --check) ──
+node = shutil.which("node")
+if node:
+    for js in ("river.js", "flower.js"):
+        p = os.path.join(UI, js)
+        r = subprocess.run([node, "--check", p], capture_output=True, text=True)
+        check(r.returncode == 0, "node --check " + js, (r.stderr or "").strip()[:120])
+else:
+    print("SKIP node --check (node не найден)")
+
+# ── 3. Живые ручки 8765 ──
+try:
+    d = json.load(open(os.path.join(AG, "login.json"), encoding="utf-8"))
+    code, raw = call("/login", {"login": d.get("login") or "", "password": d.get("password") or ""})
+    tk = json.loads(raw.decode("utf-8")).get("token") or ""
+except Exception as e:
+    tk = ""
+    print("вход: %s" % e)
+
+if not tk:
+    check(False, "вход по agent/login.json", "нет токена (витрина 8765 не поднята?)")
+else:
+    code, j = jcall("/api/river/events?limit=5")
+    evs = j.get("events") if isinstance(j, dict) else None
+    check(code == 200 and j.get("ok") is True and isinstance(evs, list),
+          "GET /api/river/events", "code=%s count=%s" % (code, j.get("count") if isinstance(j, dict) else "?"))
+    check(isinstance(j, dict) and "color" in (evs[0] if evs else {}),
+          "у событий есть цвет/тип", "types=%s" % (list(j.get("counts") or {}) if isinstance(j, dict) else []))
+
+    code, j = jcall("/api/river/stream?poll=1&limit=5")
+    check(code == 200 and j.get("ok") is True, "GET /api/river/stream?poll=1",
+          "code=%s" % code)
+
+    code, j = jcall("/api/flower/graph")
+    nodes = j.get("nodes") if isinstance(j, dict) else None
+    check(code == 200 and j.get("ok") is True and isinstance(nodes, list) and len(nodes) > 0,
+          "GET /api/flower/graph", "code=%s nodes=%s links=%s" % (
+              code, len(nodes) if isinstance(nodes, list) else "?", j.get("links") if isinstance(j, dict) else "?"))
+    check(isinstance(nodes[0], dict) and all(k in nodes[0] for k in ("id", "weight", "color", "angle0", "angle1")),
+          "у лепестков есть вес/цвет/углы")
+
+print("\nИТОГ: " + ("ОК — Рекa/Цветок готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
+sys.exit(0 if not fails else 1)
