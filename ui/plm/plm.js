@@ -783,6 +783,59 @@
     };
   }
 
+  function fetchLogs() {
+    var layer = $('log-layer') ? $('log-layer').value : '';
+    var errs = $('log-errors') ? $('log-errors').checked : false;
+    var lim = ($('log-limit') && $('log-limit').value) || 300;
+    var url = '/api/plm/logs?limit=' + encodeURIComponent(lim) +
+      (layer ? '&layer=' + encodeURIComponent(layer) : '') + (errs ? '&errors_only=1' : '');
+    api(url).then(function (d) {
+      if ($('log-ret')) { $('log-ret').textContent = 'глубина хранения: ' + (d.retention_days || 7) + ' дн.'; }
+      if ($('log-count')) { $('log-count').textContent = 'событий: ' + (d.count || 0) + (errs ? ' (только ошибки)' : ''); }
+      var rows = d.rows || [];
+      var wrap = $('log-table-wrap');
+      if (!wrap) { return; }
+      if (!rows.length) { wrap.innerHTML = '<div class="empty">журнал пуст по фильтру</div>'; return; }
+      var head = '<tr><th>Время</th><th>Слой</th><th>Уровень</th><th>op</th><th>ms</th><th>ok</th><th>err_kind</th><th>detail</th><th>run_id</th></tr>';
+      var body = rows.map(function (r) {
+        var bad = (r.ok === false) || r.level === 'ERROR';
+        return '<tr class="' + (bad ? 'err' : '') + '"><td class="mono">' + esc(r.ts || '') + '</td><td>' +
+          esc(r.sublayer || r.layer || '') + '</td><td>' + esc(r.level || '') + '</td><td>' + esc(r.op || '') +
+          '</td><td class="mono">' + esc(r.ms == null ? '' : r.ms) + '</td><td>' + (bad ? '✗' : '✓') + '</td><td>' +
+          esc(r.err_kind || '') + '</td><td>' + esc(String(r.detail || '').slice(0, 160)) + '</td><td class="mono">' +
+          esc(r.run_id || '') + '</td></tr>';
+      }).join('');
+      wrap.innerHTML = '<div style="overflow:auto;max-height:70vh"><table class="logtbl" style="width:100%;border-collapse:collapse">' +
+        head + body + '</table></div>';
+    }).catch(function (e) {
+      var wrap = $('log-table-wrap');
+      if (wrap) { wrap.innerHTML = '<div class="empty">ошибка: ' + esc(e.message) + '</div>'; }
+    });
+  }
+
+  function loadLogs() {
+    var layers = [['', 'все'], ['db', 'db'], ['scanner', 'scanner'], ['worker', 'worker'],
+      ['bridge_api', 'bridge_api'], ['bridge_cli', 'bridge_cli'], ['bridge_http', 'bridge_http'],
+      ['ui', 'ui'], ['scheduler', 'scheduler']];
+    var opts = layers.map(function (p) { return '<option value="' + p[0] + '">' + p[1] + '</option>'; }).join('');
+    $('content').innerHTML =
+      '<div class="logs-panel">' +
+      '<div class="logs-bar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px">' +
+      '<label>Слой <select id="log-layer">' + opts + '</select></label>' +
+      '<label><input type="checkbox" id="log-errors"> Только ошибки</label>' +
+      '<label>Лимит <input id="log-limit" type="number" min="20" max="2000" value="300" style="width:84px"></label>' +
+      '<button class="mini" id="log-refresh">Обновить</button>' +
+      '<span class="sub" id="log-ret">глубина хранения: —</span>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<span class="sub" id="log-count">—</span>' +
+      '</div>' +
+      '<div id="log-table-wrap" class="sub">загрузка журнала…</div></div>';
+    $('log-refresh').onclick = fetchLogs;
+    $('log-layer').onchange = fetchLogs;
+    $('log-errors').onchange = fetchLogs;
+    fetchLogs();
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -798,6 +851,7 @@
     else if (m === 'schedule') loadSchedule();
     else if (m === 'rules') loadRules();
     else if (m === 'analogs') loadAnalogs();
+    else if (m === 'logs') loadLogs();
   }
 
   function preset(name) {
