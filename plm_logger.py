@@ -210,6 +210,8 @@ def cleanup(days=None):
 
 def read(sublayer=None, level=None, errors_only=False, limit=200, since=None):
     """Чтение журнала по подслою/уровню. `errors_only` — только ok=false (или ERROR)."""
+    if time.time() - _STATE["last_clean"] > 86400:
+        cleanup()                          # retention работает и при отсутствии writes (раз в сутки)
     if not os.path.isdir(LAYER_DIR):
         return []
     layers = [sublayer] if sublayer in SUBLAYERS else list(SUBLAYERS)

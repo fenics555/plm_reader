@@ -171,6 +171,17 @@ CREATE INDEX IF NOT EXISTS ix_links_parent_child ON links(parent, child);
 CREATE INDEX IF NOT EXISTS ix_family_instance ON family(instance);
 CREATE INDEX IF NOT EXISTS ix_graph_edges_from_to ON graph_edges("from", "to");
 
+-- 🔴 V243 (Этап 2, 15.12.2026): ИНДЕКСЫ ПО ПЛАНАМ `EXPLAIN QUERY PLAN` (замер на ro-базе,
+-- проверка планов — тестовая база в памяти, боевую не трогали). Только ADD, ничего не удаляем:
+-- `ix_gn_model_nc` — резервный путь `WHERE model=? COLLATE NOCASE` (без него скан 54 259 строк
+-- на каждую карточку); `ix_gn_ndown` — список «по n_down» без временного B-дерева;
+-- `ix_links_origin` — достройка (`DELETE ... WHERE origin=?`) и счётчик по origin;
+-- `ix_links_kind_pc` — grouping `kind='состав'` по порядку индекса (покрывающий).
+CREATE INDEX IF NOT EXISTS ix_gn_model_nc   ON graph_nodes(model COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS ix_gn_ndown      ON graph_nodes(n_down DESC, model);
+CREATE INDEX IF NOT EXISTS ix_links_origin  ON links(origin);
+CREATE INDEX IF NOT EXISTS ix_links_kind_pc ON links(kind, parent, child, qty);
+
 -- 🔴 V225 (владелец, 09.12.2026): ПРЕВЬЮ CAD — В БАЗЕ. `media` живёт рядом с параметрами изделия
 -- (ключ `path` — тот же, что у `snapshots`); при удалении детали превью удаляется каскадом
 -- (`DELETE FROM media WHERE path=?`). Диск (media_cache.json + папка media) остаётся мягким
@@ -179,6 +190,10 @@ CREATE TABLE IF NOT EXISTS media (
   id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT,
   preview_blob BLOB, preview_fmt TEXT, size INTEGER, sha TEXT UNIQUE, ts TEXT);
 CREATE INDEX IF NOT EXISTS ix_media_path ON media(path);
+-- V243 (Этап 2, EXPLAIN QUERY PLAN): карточка превью `ORDER BY ts DESC LIMIT 1` без временного
+-- B-дерева; частичный индекс — счётчик превью читает индекс, а не страницы BLOB.
+CREATE INDEX IF NOT EXISTS ix_media_model_ts ON media(model, ts DESC);
+CREATE INDEX IF NOT EXISTS ix_media_hasblob  ON media(id) WHERE preview_blob IS NOT NULL;
 -- P1 (09.12.2026): полнотекстовый поиск по паспортам; FTS5 с отдельным содержимым.
 CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5(
   model, designation, name, material, path, params, tokenize='unicode61');

@@ -2275,15 +2275,6 @@ def _scan_unchanged(old, size, mtime, ctime):
     return True
 
 
-def _sha256_file(path, chunk=1 << 20):
-    """V216: SHA-256 файла (для настройки «сверять содержимое при совпадении даты и размера»)."""
-    h = _hashlib_media.sha256()
-    with open(path, "rb") as f:
-        for _b in iter(lambda: f.read(chunk), b""):
-            h.update(_b)
-    return h.hexdigest()
-
-
 def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, full=False, db=None,
             walk_cb=None,
             param_cfg=None, exclude=None, recurse=True, latest_only=True,

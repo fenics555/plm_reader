@@ -130,6 +130,7 @@ class AgentApi:
                 idle = self.poll
             else:
                 idle = min(self.idle_max, idle * 1.5) if idle > self.poll else self.poll
+                self._purge_stale_in()
             time.sleep(idle)
 
     # ---------------- транспорт ----------------

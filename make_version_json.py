@@ -29,6 +29,8 @@ CODE_FILES = [
     "plm_http.py", "plm_web_api.py", "tool.json", "smoke_plm_reader.py",
     "__init__.py", "STRATEGY_PLM.md",
     "web_ui/index.html", "web_ui/plm.js", "web_ui/plm.css",
+    # V243: фактическая витрина (plm_home.UI_HOME = ui\plm) — без неё манифест не проверяет живой UI
+    "ui/plm/index.html", "ui/plm/plm.js", "ui/plm/plm.css",
     # V140: модули, вынесенные из сканера и достройка связей (БЕЗ них приезд engine.py
     # ломает инструмент: engine вызывает plm_queries -> ImportError).
     "plm_queries.py",                            # 19 построителей запросов (вынесены из engine)
@@ -128,8 +130,10 @@ def main():
     # 🔴 Закон №7 (Четыре Моста): release-гейт — неполные мосты отменяют сборку манифеста.
     try:
         import importlib.util as _ilu
-        _bc = os.path.join(os.path.dirname(HERE), "dev", "bridge_check.py")
-        if os.path.isfile(_bc):
+        _cands = [os.path.join(os.path.dirname(HERE), "dev", "bridge_check.py"),
+                  os.path.join(os.path.dirname(HERE), "agent", "dev", "bridge_check.py")]
+        _bc = next((c for c in _cands if os.path.isfile(c)), None)
+        if _bc:
             _spec = _ilu.spec_from_file_location("_bridge_check", _bc)
             _m = _ilu.module_from_spec(_spec)
             _spec.loader.exec_module(_m)

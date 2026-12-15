@@ -60,6 +60,43 @@ def _new_id():
     return "sched-" + datetime.datetime.now().strftime("%H%M%S") + "-" + os.urandom(2).hex()
 
 
+def _lock_path():
+    return SCHED_FILE.parent / ".plm_schedule.lock"
+
+
+def _claim():
+    """Файловый lock (O_EXCL) — снимает кратный запуск при двух процессах.
+    Осиротевший lock старше окна считается снятым."""
+    lock = _lock_path()
+    try:
+        SCHED_FILE.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return lock
+    except FileExistsError:
+        try:
+            if time.time() - os.path.getmtime(str(lock)) > 3600:
+                os.remove(str(lock))
+                fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode())
+                os.close(fd)
+                return lock
+        except OSError:
+            return None
+        return None
+    except OSError:
+        return None
+
+
+def _release(lock):
+    try:
+        if lock:
+            os.remove(str(lock))
+    except OSError:
+        pass
+
+
 def list_schedule():
     d = _read()
     return {"ok": True, "items": d["items"], "tasks": list(TASKS),
@@ -336,19 +373,25 @@ def set_schedule(partial, path=None):
 
 
 def _run_pipeline(now=None):
-    prof = profile()
-    tasks = list(PIPELINE[:3])
-    if prof["recalc"]:
-        tasks += ["analog_index", "fts"]
-    results = ["%s=%s" % (t, _run_task(t)) for t in tasks]
-    status = "; ".join(results)
-    with _LOCK:
-        d = _read()
-        d["state"] = d.get("state") or {}
-        d["state"]["last_run_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        d["state"]["last_result"] = status[:500]
-        _write(d)
-    return status
+    lock = _claim()
+    if lock is None:
+        return "skip: кратный запуск (другой процесс держит lock)"
+    try:
+        prof = profile()
+        tasks = list(PIPELINE[:3])
+        if prof["recalc"]:
+            tasks += ["analog_index", "fts"]
+        results = ["%s=%s" % (t, _run_task(t)) for t in tasks]
+        status = "; ".join(results)
+        with _LOCK:
+            d = _read()
+            d["state"] = d.get("state") or {}
+            d["state"]["last_run_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            d["state"]["last_result"] = status[:500]
+            _write(d)
+        return status
+    finally:
+        _release(lock)
 
 
 def run_schedule(now=None):

@@ -699,6 +699,7 @@
       '<div class="sub">Воркер считает подписи по базе порциями; Контур 1 читает готовый индекс, без индекса — прямой SQL.</div></div>');
     var idxTimer = null;
     function idxPoll() {
+      if (!$('an-idxstatus')) { return; }   // витрина перерисована — осиротевший таймер снимается
       if (idxTimer) { clearTimeout(idxTimer); idxTimer = null; }
       api('/api/plm/analog/index/status').then(function (d) {
         var badge = { running: 'идёт', stopping: 'остановка', done: 'готово',

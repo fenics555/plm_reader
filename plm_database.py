@@ -223,6 +223,12 @@ def connect_safe(p, timeout=30, retries=5):
             try:
                 con.execute("PRAGMA journal_mode=WAL").fetchone()
                 con.execute("PRAGMA busy_timeout=5000")
+                # 🔴 V243 (Этап 2, 15.12.2026): ПРАГМА, ВЛИЯЮЩИЕ НА ПЛАН. `engine.connect()`
+                # ставит кэш 64 МБ и temp_store=MEMORY, а здесь оставались значения по умолчанию
+                # (кэш 2 МБ, temp_store=FILE) — один и тот же запрос в двух подключениях
+                # планировался и исполнялся по-разному. Приводим к одному источнику.
+                con.execute("PRAGMA cache_size=-65536")
+                con.execute("PRAGMA temp_store=MEMORY")
             except sqlite3.Error:
                 pass
             _LOG.emit("db", "INFO", "connect", int((time.time() - t0) * 1000), True,
@@ -1048,11 +1054,30 @@ def ensure_indexes(db=None):
             if t == "links":
                 cur.execute('CREATE INDEX IF NOT EXISTS "ix_links_parent_child" ON "links"("parent", "child")')
                 created += 1
+                # V243 (Этап 2): план `EXPLAIN QUERY PLAN` — достройка `DELETE ... WHERE origin=?`
+                # и группировка `kind='состав'` шли полным сканом.
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_links_origin" ON "links"("origin")')
+                created += 1
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_links_kind_pc" ON "links"("kind", "parent", "child", "qty")')
+                created += 1
             elif t == "family":
                 cur.execute('CREATE INDEX IF NOT EXISTS "ix_family_instance" ON "family"("instance")')
                 created += 1
             elif t == "graph_edges":
                 cur.execute('CREATE INDEX IF NOT EXISTS "ix_graph_edges_from_to" ON "graph_edges"("from", "to")')
+                created += 1
+            elif t == "graph_nodes":
+                # V243 (Этап 2): резерв `model=? COLLATE NOCASE` и список по n_down.
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_gn_model_nc" ON "graph_nodes"("model" COLLATE NOCASE)')
+                created += 1
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_gn_ndown" ON "graph_nodes"("n_down" DESC, "model")')
+                created += 1
+            elif t == "media":
+                # V243 (Этап 2): карточка превью `ORDER BY ts DESC LIMIT 1` и счётчик без BLOB.
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_media_model_ts" ON "media"("model", "ts" DESC)')
+                created += 1
+                cur.execute('CREATE INDEX IF NOT EXISTS "ix_media_hasblob" ON "media"("id") '
+                            'WHERE "preview_blob" IS NOT NULL')
                 created += 1
         except sqlite3.Error:
             pass
@@ -1067,6 +1092,15 @@ def ensure_indexes(db=None):
                 except sqlite3.Error:
                     pass
     con.commit()
+    # 🔴 V243 (Этап 2, EXPLAIN QUERY PLAN): планировщик выбирает индекс по статистике;
+    # свежий индекс без `sqlite_stat1` мог остаться невостребованным. Обновляем статистику
+    # только когда что-то создали (тот же путь, что `reindex()`, — без отдельного прогона).
+    if created:
+        try:
+            con.execute("ANALYZE")
+            con.commit()
+        except sqlite3.Error:
+            pass
     con.close()
     print("создано индексов: %d" % created)
     # 🔴 V187: СБРОС КЭША ПРОВЕРКИ. Без этого повторный `check --full` в течение TTL (5 мин)

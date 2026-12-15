@@ -1888,7 +1888,7 @@ def handle_get(handler, p, qs):
         if p.startswith("/api/plm/preview/"):
             b, fmt = preview_bytes(p[len("/api/plm/preview/"):])
             if not b:
-                return auth.json_response(handler, {"error": "превью нет"}, 404)
+                return auth.json_response(handler, {"ok": False, "error": "превью нет"}, 404)
             ctype = "image/jpeg" if fmt == "jpg" else "image/png"
             return _send_bytes(handler, b, ctype)
         if p == "/api/plm/bom/consolidated":

@@ -59,7 +59,8 @@ def _static_attr(name, attr, parent=True):
     for root in roots:
         path = os.path.join(root, name + ".py")
         if os.path.isfile(path):
-            m = re.search(r"^%s\s*=\s*[\"']([^\"']*)" % attr, open(path, encoding="utf-8", errors="replace").read(), re.M)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                m = re.search(r"^%s\s*=\s*[\"']([^\"']*)" % attr, f.read(), re.M)
             return m.group(1) if m else ""
     return ""
 
@@ -366,4 +367,6 @@ def _human(cmd, result):
     return json.dumps(result, ensure_ascii=False)
 
 if __name__ == "__main__":
-    sys.exit(0 if run_cli() else 1)
+    r = run_cli()
+    # контракт моста CLI: выходной код = ok (не истинность словаря)
+    sys.exit(0 if (isinstance(r, dict) and r.get("ok")) else 1)

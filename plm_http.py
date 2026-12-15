@@ -65,7 +65,19 @@ def _settings():
 def _db_dir():
     s = _settings()
     d = (s.get("db_dir") or "").strip()
-    return d or os.path.join(HERE, "db")
+    if not d:
+        return os.path.join(HERE, "db")
+    #rule(4.2): сетевая база только по флагу; дом правила — engine._network_roots_allowed()
+    if d.upper().startswith("Z:") or d.startswith("\\\\") or d.startswith("//"):
+        try:
+            import engine as _E
+            if not _E._network_roots_allowed():
+                _log_http("db_dir", ok=False, detail="db_dir на шаре, флага нет — читаем локальную")
+                return os.path.join(HERE, "db")
+        except Exception as e:
+            _log_http("db_dir", ok=False, detail="flag-check: %s" % e)
+            return os.path.join(HERE, "db")
+    return d
 
 
 def _blob_row(db_id):
@@ -88,8 +100,8 @@ def _disk_fallback(path):
             if os.path.isfile(fp):
                 ext = name.rsplit(".", 1)[-1].lower()
                 return fp, ext
-    except Exception:
-        pass
+    except Exception as e:
+        _log_http("disk_fallback", ok=False, detail="path=%s: %s" % (path, e))
     return None, None
 
 
@@ -116,7 +128,8 @@ class Handler(BaseHTTPRequestHandler):
         if not os.path.isfile(path):
             self.send_error(404, "no static: %s" % rel)
             return
-        b = open(path, "rb").read()
+        with open(path, "rb") as f:
+            b = f.read()
         self.send_response(200)
         self.send_header("Content-Type", FTYPES.get(ext, "application/octet-stream"))
         self.send_header("Content-Length", str(len(b)))
@@ -153,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
                 _log_http("GET " + p, False, str(e))
                 self._json(500, {"ok": False, "error": str(e)})
                 return
-            self.send_error(404, "no plm api")
+            self._json(404, {"ok": False, "error": "no plm api"})   # контракт моста: ошибка = JSON
             return
         if self.path == "/api/db_worker/diagnose":
             try:
@@ -171,12 +184,13 @@ class Handler(BaseHTTPRequestHandler):
             row = _blob_row(int(sid))
             if row:
                 blob, fmt, path = row
-        except Exception:
-            pass
+        except Exception as e:
+            _log_http("preview", ok=False, detail="id=%s: %s" % (sid, e))
         if not blob:
             fp, ext = _disk_fallback(path or "")
             if fp:
-                blob, fmt = open(fp, "rb").read(), ext
+                with open(fp, "rb") as f:
+                    blob, fmt = f.read(), ext
         if not blob:
             self.send_error(404, "no preview")
             return
@@ -221,10 +235,10 @@ class Handler(BaseHTTPRequestHandler):
                 _log_http("POST " + self.path, False, str(e))
                 self._json(500, {"ok": False, "error": str(e)})
                 return
-            self.send_error(404, "no plm api")
+            self._json(404, {"ok": False, "error": "no plm api"})   # контракт моста: ошибка = JSON
             return
         if self.path != "/api/db_worker/run":
-            self.send_error(404, "only POST /api/db_worker/run")
+            self._json(404, {"ok": False, "error": "only POST /api/db_worker/run"})
             return
         if str(_db_dir()).upper().startswith("Z:") or str(_db_dir()).startswith("\\\\"):
             self._json(403, {"ok": False, "error": "База на сетевом диске Z: (только просмотр)"})
@@ -265,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:               # noqa: BLE001
                 self._json(500, {"ok": False, "error": str(e)})
                 return
-        self.send_error(404, "no plm api")
+        self._json(404, {"ok": False, "error": "no plm api"})   # контракт моста: ошибка = JSON
 
     def do_OPTIONS(self):
         self.send_response(204)
@@ -293,7 +307,12 @@ def serve(port=None, open_browser=True):
             webbrowser.open(url)
         except Exception:
             pass
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()                       # штатный shutdown сокета сервера
 
 
 def main():
