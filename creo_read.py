@@ -551,6 +551,34 @@ def i_point_lines(raw: bytes):
             pos = i + 1
     return out
 
+def ipoints_meta(raw: bytes):
+    """i_points с метаданными: [(owner_id, cols, [(x,y,z),...]), ...].
+
+    16.12.2026 (Google + байты): header = f9 <owner_id varint> <cols>;
+    owner_id < 0x80 -> 1 байт, иначе 2 байта (0x7F<<8 | b). cols обычно 3.
+    Числа self-delimited (до структурного 0xE0). z1: owner 567/4680, g4751: 18.
+    """
+    out = []
+    for m in re.finditer(rb"i_points\x00", raw):
+        i = raw.find(b"\xf9", m.end(), m.end() + 20)
+        if i < 0:
+            continue
+        b0 = raw[i + 1]
+        if b0 < 0x80:
+            owner, cols, p = b0, raw[i + 2], i + 3
+        else:
+            owner, cols, p = ((b0 & 0x7F) << 8) | raw[i + 2], raw[i + 3], i + 4
+        vals = []
+        while p < len(raw):
+            n, v = read_creo_num(raw, p)
+            if v is None or n <= 0:
+                break
+            vals.append(v)
+            p += n
+        pts = [tuple(vals[k:k + 3]) for k in range(0, len(vals) - len(vals) % 3, 3)]
+        out.append((owner, cols, pts))
+    return out
+
 def srf_prims(raw: bytes):
     """Типы поверхностей из `srf_prim_ptr(<type>)`: [(type, radius_hex, height_hex)]."""
     res = []
