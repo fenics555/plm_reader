@@ -889,6 +889,113 @@
     fetchLogs();
   }
 
+  function stVal(v) {
+    if (Array.isArray(v)) return v.join(', ');
+    if (typeof v === 'boolean') return v ? 'да' : 'нет';
+    return String(v == null ? '' : v);
+  }
+  function stField(e) {
+    var cur = e.value;
+    if (e.type === 'bool') {
+      return '<input class="st-in st-check" type="checkbox"' + (cur ? ' checked' : '') + '>';
+    }
+    if (e.type === 'int') {
+      return '<input class="st-in st-num" type="number" min="' + esc(e.lo) + '" max="' + esc(e.hi) +
+        '" value="' + esc(cur) + '">';
+    }
+    if (e.type === 'choice') {
+      var opts = (Array.isArray(e.lo) ? e.lo : []).map(function (o) {
+        return '<option' + (o === cur ? ' selected' : '') + '>' + esc(o) + '</option>';
+      }).join('');
+      return '<select class="st-in">' + opts + '</select>';
+    }
+    var cls = ' st-wide' + (e.type === 'special' ? ' st-spec' : '');
+    return '<input class="st-in' + cls + '" type="text" value="' + esc(stVal(cur)) + '">';
+  }
+  function stInputValue(row) {
+    var inp = row.querySelector('.st-in');
+    var t = row.dataset.type;
+    if (t === 'bool') return inp.checked;
+    if (t === 'int') return parseInt(inp.value || '0', 10);
+    if (t === 'list') return String(inp.value || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    return String(inp.value || '');
+  }
+  function filterSt() {
+    var q = ($('st-search').value || '').trim().toLowerCase();
+    var n = 0;
+    document.querySelectorAll('.st-row').forEach(function (row) {
+      var hit = !q || row.dataset.key.toLowerCase().indexOf(q) >= 0 ||
+        row.querySelector('.st-lab').textContent.toLowerCase().indexOf(q) >= 0;
+      row.classList.toggle('hidden', !hit);
+      if (hit) n++;
+    });
+    document.querySelectorAll('.st-sec').forEach(function (sec) {
+      sec.classList.toggle('hidden', !sec.querySelector('.st-row:not(.hidden)'));
+    });
+    if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
+  }
+  function loadSettings() {
+    api('/api/plm/settings').then(function (d) {
+      var entries = d.entries || [];
+      var groups = {}, order = [];
+      entries.forEach(function (e) {
+        var g = e.type === 'special' ? 'СПЕЦ' : e.group;
+        if (!groups[g]) { groups[g] = []; order.push(g); }
+        groups[g].push(e);
+      });
+      var orderFinal = order.filter(function (g) { return g !== 'СПЕЦ'; });
+      orderFinal.push('СПЕЦ');
+      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'Пути / Специальные' };
+      var html = '<div class="st-panel"><div class="st-bar">' +
+        '<input id="st-search" type="search" placeholder="поиск по ключу или описанию…">' +
+        '<button class="mini" id="st-save">Сохранить</button>' +
+        '<button class="mini" id="st-resetall">Сбросить к умолчанию</button>' +
+        '<span class="sub" id="st-count">—</span></div>';
+      orderFinal.forEach(function (g) {
+        html += '<div class="st-sec" data-sec="' + esc(g) + '"><h4>' + esc(gname[g] || g) + '</h4>';
+        groups[g].forEach(function (e) {
+          html += '<div class="st-row" data-key="' + esc(e.key) + '" data-type="' + esc(e.type) +
+            '" data-sec="' + esc(g) + '"><div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
+            ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span></div>' + stField(e) + '</div>';
+        });
+        html += '</div>';
+      });
+      html += '<div class="st-note">Запись — POST /api/plm/settings: валидация по реестру, ' +
+        'бэкап settings.json.pre_*, сброс к умолчанию. Текущие значения — из settings.json.</div></div>';
+      $('content').innerHTML = html;
+      document.querySelectorAll('.st-row .st-in').forEach(function (inp) {
+        inp.addEventListener('change', function () { inp.closest('.st-row').classList.add('mod'); });
+      });
+      $('st-search').addEventListener('input', filterSt);
+      $('st-save').onclick = function () {
+        var rows = Array.prototype.slice.call(document.querySelectorAll('.st-row.mod'));
+        if (!rows.length) { toast('нет изменённых настроек'); return; }
+        var values = {};
+        rows.forEach(function (row) { values[row.dataset.key] = stInputValue(row); });
+        api('/api/plm/settings', { method: 'POST', body: { values: values, apply: true } })
+          .then(function (d) {
+            toast('сохранено: ' + ((d.changed || []).length) + ' · бэкап: ' + (d.backup ? 'есть' : 'не потребовался'));
+            loadSettings();
+          })
+          .catch(function (e) { toast('сохранение: ' + e.message); });
+      };
+      $('st-resetall').onclick = function () {
+        var keys = Array.prototype.slice.call(document.querySelectorAll('.st-row')).map(function (r) { return r.dataset.key; });
+        if (!keys.length) { toast('настроек нет'); return; }
+        if (!confirm('Сбросить ВСЕ настройки к умолчанию?')) { return; }
+        api('/api/plm/settings', { method: 'POST', body: { reset: keys, apply: true } })
+          .then(function (d) {
+            toast('сброшено к умолчанию: ' + ((d.changed || []).length));
+            loadSettings();
+          })
+          .catch(function (e) { toast('сброс: ' + e.message); });
+      };
+      filterSt();
+    }).catch(function (e) {
+      $('content').innerHTML = '<div class="empty">настройки: ' + esc(e.message) + '</div>';
+    });
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -905,6 +1012,7 @@
     else if (m === 'rules') loadRules();
     else if (m === 'analogs') loadAnalogs();
     else if (m === 'logs') loadLogs();
+    else if (m === 'settings') loadSettings();
   }
 
   function preset(name) {

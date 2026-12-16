@@ -1937,6 +1937,10 @@ def widget_html(model):
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
+        if p == "/api/plm/settings":
+            # V249: полный реестр настроек для вкладки «Настройки» (special включён).
+            import plm_settings as _S
+            return auth.json_response(handler, _S.settings_registry_json())
         if p == "/api/plm/health":
             import plm_bridges as _bridges
             return auth.json_response(handler, _bridges.health())
@@ -2211,6 +2215,16 @@ def handle_post(handler, p, body):
             return auth.json_response(handler, {"ok": False,
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, worker_run(True, data.get("phases"), data.get("batch") or 200))
+    if p == "/api/plm/settings":
+        # V249: запись настроек — валидация по реестру, бэкап settings.json.pre_*, reset.
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "запись настроек без apply=true"}, 403)
+        import plm_settings as _S
+        r = _S.update_settings(data.get("values"), data.get("reset"))
+        _home("PLM", "ACTION" if r.get("ok") else "ERROR", "settings_update",
+              "changed=%d reset=%d" % (len(data.get("values") or {}), len(data.get("reset") or [])))
+        return auth.json_response(handler, r, 200 if r.get("ok") else 400)
     if p == "/api/plm/rules":
         res, code = rules_save_rule(data.get("rule") or {}, bool(data.get("apply")))
         return auth.json_response(handler, res, code)

@@ -750,6 +750,151 @@ def merge_settings(partial, path=None, augment=True):
     return {"ok": bool(ok), "changed": changed, "path": path}
 
 
+def settings_registry_json(settings=None):
+    """V249: ПОЛНЫЙ реестр для вкладки «Настройки» /plm/ — все ключи `SETTINGS_SPEC`
+    (включая `special`: пути и спец-поля) с группами, типами, границами, дефолтами
+    и текущими значениями из settings.json. `settings_spec_json()` (V211) остаётся
+    без special для старого цикла рисования — здесь наоборот, special НУЖНЫ."""
+    cur = settings if isinstance(settings, dict) else load_settings_file()
+    out = []
+    for (g, k, lab, t, lo, hi) in SETTINGS_SPEC:
+        default = DEFAULT_SETTINGS.get(k)
+        if default is None:
+            if t == "bool":
+                default = False
+            elif t == "int":
+                default = int(lo) if isinstance(lo, (int, float)) else 0
+            elif t == "choice":
+                default = (lo[0] if isinstance(lo, list) and lo else "")
+            elif t == "list":
+                default = []
+            else:
+                default = ""
+        out.append({"group": g, "key": k, "label": lab, "type": t,
+                    "lo": lo, "hi": hi, "default": default,
+                    "value": cur.get(k, default)})
+    return {"ok": True, "settings_file": SETTINGS_FILE,
+            "settings_version": cur.get("settings_version"), "entries": out}
+
+
+def _coerce_setting(ent, value):
+    """V249: валидация ПО РЕЕСТРУ, вернуть (значение, ошибка). Ошибку НЕ глотаем:
+    API обязан отдать 400, а не молча записать умолчание (в отличие от мягкой
+    нормализации `_validate_settings` для битых файлов)."""
+    g, key, lab, typ, lo, hi = ent
+    if typ == "int":
+        try:
+            v = int(float(str(value).replace(",", "."))) if isinstance(value, str) else int(value)
+        except (TypeError, ValueError):
+            return None, "не число для «%s»" % key
+        if lo is not None:
+            v = max(int(lo), v)
+        if hi is not None:
+            v = min(int(hi), v)
+        return v, ""
+    if typ == "bool":
+        if isinstance(value, bool):
+            return value, ""
+        return str(value).strip().lower() in ("1", "true", "yes", "on", "да"), ""
+    if typ == "choice":
+        allowed = lo if isinstance(lo, list) else None
+        s = str(value)
+        if not allowed or s not in allowed:
+            return None, "значение «%s» не из списка для «%s»" % (s, key)
+        return s, ""
+    if typ == "list":
+        items = value if isinstance(value, (list, tuple)) else str(value or "").split(",")
+        return [str(x).strip() for x in items if str(x).strip()], ""
+    return str(value if value is not None else ""), ""
+
+
+def _default_for_key(key):
+    ent = spec_entry(key)
+    if key in DEFAULT_SETTINGS:
+        return DEFAULT_SETTINGS.get(key)
+    if not ent:
+        return None
+    t, lo = ent[3], ent[4]
+    if t == "bool":
+        return False
+    if t == "int":
+        return int(lo) if isinstance(lo, (int, float)) else 0
+    if t == "choice":
+        return (lo[0] if isinstance(lo, list) and lo else "")
+    if t == "list":
+        return []
+    return ""
+
+
+def _backup_settings_file(path=None, keep=5):
+    """V249: бэкап ПЕРЕД записью через API — `settings.json.pre_<штамп>` рядом с файлом.
+    Держим последние `keep` (не копим), как `_rotate_settings_backups` для backup_settings."""
+    path = path or SETTINGS_FILE
+    if not os.path.isfile(path):
+        return ""
+    try:
+        import shutil
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        dst = path + ".pre_" + stamp
+        shutil.copy2(path, dst)
+        base = os.path.dirname(os.path.abspath(path))
+        pre = sorted(f for f in os.listdir(base) if f.startswith("settings.json.pre_"))
+        for old in pre[:max(0, len(pre) - keep)]:
+            try:
+                os.remove(os.path.join(base, old))
+            except Exception:
+                pass
+        log_line("settings: бэкап перед записью: %s" % dst)
+        return dst
+    except Exception as e:
+        log_line("settings: бэкап не удался (%s): %s" % (path, e))
+        return ""
+
+
+def update_settings(values=None, reset=None, path=None):
+    """V249: пакетная запись для POST /api/plm/settings: валидация по реестру,
+    бэкап settings.json.pre_*, `reset` — сброс ключей к дефолту. При ЛЮБОЙ ошибке
+    ничего не пишем (400 вызывающему). Только локальный файл; Z: не касаемся."""
+    path = path or SETTINGS_FILE
+    values = values if isinstance(values, dict) else {}
+    reset = [str(x) for x in (reset if isinstance(reset, (list, tuple)) else [])]
+    cur = ensure_settings_file(path)
+    errors, plan = [], {}
+    for key, raw in values.items():
+        ent = spec_entry(key)
+        if not ent:
+            errors.append("ключ «%s» не в реестре" % key)
+            continue
+        v, err = _coerce_setting(ent, raw)
+        if err:
+            errors.append(err)
+            continue
+        plan[key] = v
+    for key in reset:
+        if not spec_entry(key):
+            errors.append("ключ «%s» не в реестре" % key)
+            continue
+        if key not in plan:
+            plan[key] = _default_for_key(key)
+    if errors:
+        return {"ok": False, "error": "; ".join(errors), "errors": errors}
+    if not plan:
+        return {"ok": True, "changed": [], "backup": "", "settings": cur,
+                "settings_version": cur.get("settings_version")}
+    backup = _backup_settings_file(path)
+    changes = []
+    for key, v in plan.items():
+        old = cur.get(key)
+        if old != v:
+            changes.append({"key": key, "from": old, "to": v})
+        cur[key] = v
+    if not save_settings_file(cur, path):
+        return {"ok": False, "error": "файл настроек не сохранён", "backup": backup}
+    log_line("settings: API: изменено %d, reset %d" % (len(values), len(reset)))
+    return {"ok": True, "changed": changes, "backup": backup, "settings": cur,
+            "settings_version": cur.get("settings_version")}
+
+
 def settings_export(path, settings=None):
     """Копия настроек для переноса на другую машину (только значения, без кода)."""
     data = settings if isinstance(settings, dict) else load_settings_file()
