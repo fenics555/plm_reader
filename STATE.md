@@ -2,6 +2,20 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 16.12.2026 13:15 · **V247** — 3D-пласт: `mesh_blobs` + `mesh_codec.py` + `mesh_builder.py` + WebGL-вьювер
+> · `build_url()` (`plm_launcher.py`) открывает витрину `http://127.0.0.1:8765/plm/` (корень даёт 404);
+>   контрольные точки теста `test_start_launcher_v243.py` пересчитаны (13/13 OK);
+> · кодек `.s3d`: int16 bbox-квантование + zlib-9, точность <0.01 мм при габарите <1310 мм,
+>   structured-сетка 4–12 КБ на деталь; флаг F32 для крупного габарита;
+> · двухуровневый построитель: автономно (sidecar `.wrl`/`.obj`/`.stl`, набросок из
+>   `i_point_lines`/`srf_prims`/`outline6`) и точно через скрытый CREO (`creo_export.bat vrml`,
+>   ASCII-копия в `%TEMP%` на `D:`, `Z:` не трогает);
+> · таблица `mesh_blobs` — миграция V10→V11, свежесть при скане по `src_sha`/`mtime`, хук в `write_item`;
+>   маршруты `/api/plm/mesh/` (JSON), `/raw` (.s3d), `/widget` (WordPress), POST `/api/plm/mesh/build`;
+>   карточка `/plm/` — кнопки «Покрутить в 3D», заливка/сетка, выгрузка .s3d и виджета;
+> · тесты V247: codec 10/10, builder 12/12, API 8/8, creo-путь 5/5; сводный прогон 52/52;
+>   smoke 8/8, bridge_check EXIT 0, checks 21/21, `make_version_json --verify` — 57 файлов.
+
 > **Обновлено:** 15.12.2026 17:16 · **V241 (Этап 1, план `D:\AI\ЭСТАФЕТЫ\PLAN_PLM_V241_AND_GUARDIAN.md`)**
 > · на диске: `plm_queries.py` — `SUM(qty)` → `MAX(qty)` по паре `(parent, child)` во всех
 >   построителях (двойной счёт из-за двух источников `asm_comp` + `plm_tree`) + новые

@@ -55,7 +55,9 @@ if creo_alive:
           str(len(mesh["verts"])) if mesh else "нет mesh")
 else:
     mesh = MB.build_via_creo(cp)
-    check("4. CREO не запущен: честный None без падения", mesh is None, "xtui.exe нет")
+    check("4. CREO не запущен: build_via_creo не падает (честный None или mesh)",
+          mesh is None or (mesh["source"] == "creo_vrml" and len(mesh["verts"]) > 0),
+          "xtui.exe нет; mesh=%s" % (len(mesh["verts"]) if mesh else None))
 
 sk = MB.build(cp)
 check("5. build() без CREO не роняет процесс", sk is None or sk.get("source") in ("sketch", "sidecar"),

@@ -69,13 +69,13 @@ def parse_wrl(text):
     m = re.search(r"point\s*\[([^\]]*)\]", text)
     if not m:
         return None
-    nums = [float(x) for x in m.group(1).split()]
+    nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", m.group(1))]
     verts = [(nums[i], nums[i + 1], nums[i + 2]) for i in range(0, len(nums) - 2, 3)]
     faces = []
     cm = re.search(r"coordIndex\s*\[([^\]]*)\]", text)
     if cm:
         group = []
-        for tok in cm.group(1).replace("\n", " ").split():
+        for tok in re.findall(r"-?\d+", cm.group(1)):
             if tok == "-1":
                 for k in range(2, len(group)):
                     faces.append((group[0], group[k - 1], group[k]))

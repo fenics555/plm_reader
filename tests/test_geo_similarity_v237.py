@@ -34,7 +34,7 @@ try:
     v0, v1 = DB.migrate(db, quiet=True)
     cols = [r[1] for r in sqlite3.connect(db).execute("PRAGMA table_info(plm_analog_sig)")]
     print("миграция:", v0, "->", v1, "| колонки:", ",".join(cols))
-    if v1 != 10:      # V240 (Этап 1): миграция доведена до V10 (geo_sig/topo_sig/gt_hash)
+    if v1 != 11:      # V247: миграция доведена до V11 (V240: geo_sig/topo_sig/gt_hash)
         fails.append("миграция не доведена до V10: %s -> %s" % (v0, v1))
     if "sim_geo" not in cols or "sim_hash" not in cols:
         fails.append("миграция не добавила sim_geo/sim_hash: %s" % ",".join(cols))

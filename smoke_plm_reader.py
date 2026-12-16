@@ -54,9 +54,9 @@ def check_db():
         tables = [t for t in tables_all if not t.startswith("plm_search")]
         idx = [r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'ix_%'")]
-        ok = (jm == "wal" and bt == 5000 and len(tables) == 35
+        ok = (jm == "wal" and bt == 5000 and len(tables) == 36
               and "media" in tables and "plm_analog_sig" in tables and len(idx) > 20)
-        report("1. БД: fresh temp-база (wal + busy_timeout + 35 таблицы + индексы ix_ + plm_analog_sig)", ok,
+        report("1. БД: fresh temp-база (wal + busy_timeout + 36 таблицы + индексы ix_ + plm_analog_sig)", ok,
                "journal=%s busy=%d tables=%d ix=%d" % (jm, bt, len(tables), len(idx)))
     finally:
         try:
@@ -325,7 +325,7 @@ def check_bridges():
            "CLI=%s API=%s UI=%s HTTP=%s %s" % (cli_ok, api_ok, ui_ok, http_ok, note))
 
 
-check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 35 таблицы + индексы ix_ + plm_analog_sig)"
+check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 36 таблицы + индексы ix_ + plm_analog_sig)"
 check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · snapshots не тронута · идемпотентность"
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
 check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
