@@ -2,6 +2,21 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 16.12.2026 15:20 · **V250** — полировка UI по скриншотам (слово владельца)
+> · Река/Цветок — встроены в пульт 8765: вкладки `data-tab="river"/"flower"` с iframe
+>   (`#screen-river/#screen-flower`, ленивый `ensureEmbed` в `app.js`); вне пульта страницы
+>   прячут ссылки «на витрину» (`body.embedded`); в Реке — плавные SVG-русла
+>   (`bedPath`, Catmull-Rom → кубические Безье) вместо разрозненных точек;
+> · `routes_river.py`: поток без технического спама поллинга Chrome-моста
+>   (`ext_poll`/`/api/ext/poll` 204) — значимые события остаются;
+> · вкладка «Настройки»: нижний отступ списка `.st-panel` 120px (легенда не перекрывает),
+>   `settings_registry_json()` отдаёт `effective_value` для special-полей (db_dir,
+>   purge_backup_dir, config_pro; пусто = фактический путь, напр. `D:\AI\tools\plm_reader\db`),
+>   UI показывает «факт.:» (`st-eff`); полнота реестра проверена;
+> · приёмка: `test_settings_ui_v249` — OK (вкл. живые ручки), `test_river_flower_ui` — OK,
+>   smoke 8/8, `bridge_check` EXIT 0, `checks` 21/21, `make_version_json --verify` — 57 файлов
+>   (schema 12), стек перезапущен (ctl down/up), коммит 396b837 + push origin master.
+
 > **Обновлено:** 16.12.2026 14:53 · **V249** — вкладка «Настройки» в /plm/ (рядом с «Админ БД» и «Логи»)
 > · GET `/api/plm/settings` — ПОЛНЫЙ реестр `SETTINGS_SPEC` (special включён): группы,
 >   типы int/bool/choice/list/text/special, описания, дефолты, текущие значения;
