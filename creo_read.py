@@ -127,6 +127,9 @@ def read_creo_num(buf: bytes, pos: int):
     # диагональ = 0x0F, вне диагонали = 0x18 -> однобайтовые константы 1.0 / 0.0.
     if tag == 0x0F:
         return 1, 1.0
+    # 16.12.2026: 0x10 = -1.0 (подтверждено осью STEP (0,-0.0,-1.0) = байты 18 e4 10)
+    if tag == 0x10:
+        return 1, -1.0
     if tag == 0x18:
         return 1, 0.0
     if tag == 0xED and pos + 9 <= len(buf):
@@ -143,13 +146,16 @@ def read_creo_num(buf: bytes, pos: int):
         F = ((b1 & 0x0F) << 8) | b2
         val = (2.0 ** (E + 1)) * (1.0 + F / 4096.0)
         return 3, (-val if tag == 0x48 else val)
-    if tag in (0x2D, 0x46) and pos + 8 <= len(buf):
+    # 16.12.2026: тот же 8-байтовый формат у тегов 0x1E(+)/0x37(-) — правило знака:
+    # negative = positive + 0x19 (0x2F→0x48, 0x2D→0x46, 0x1E→0x37, 0x19→0x32).
+    # Подтверждено: radius1 = 1e 04 79 c2 51 42 9e c6 -> 2.559452662; 37 04... -> -2.559452662.
+    if tag in (0x2D, 0x46, 0x1E, 0x37) and pos + 8 <= len(buf):
         b1, b2 = buf[pos + 1], buf[pos + 2]
         E = (b1 >> 4) & 0x0F
         F_hi = ((b1 & 0x0F) << 8) | b2
         F_lo = int.from_bytes(buf[pos + 3:pos + 8], "big")
         val = (2.0 ** (E + 1)) * (1.0 + (F_hi + F_lo / float(1 << 40)) / 4096.0)
-        return 8, (-val if tag == 0x46 else val)
+        return 8, (-val if tag in (0x46, 0x37) else val)
     return 1, None
 
 def outline_bbox_mm(raw: bytes):

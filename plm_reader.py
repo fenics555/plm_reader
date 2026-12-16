@@ -34,7 +34,7 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V243"      # 🔴 V243 (15.12.2026, план PLAN_PLM_NIGHT_AUDIT_V243): ночной аудит — индексы graph_nodes/links/media + ANALYZE, PRAGMA в connect_safe, JSON-контракты HTTP-ошибок, shutdown сервера, retention логгера без writes, межпроцессный lock планировщика, флаг Z: в _db_dir, витрина ui\plm в манифесте
+APP_VERSION = "V244"      # 🔴 V244 (16.12.2026): creo_read — 0x10=-1.0, 0x1E(+)/0x37(-) 8-byte packed, i_point_lines, srf_prims, mass_value tag filter, parse_toc length trim
 APP_VERSION_LEGACY = "V237"      # 🔴 V237 (14.12.2026, Этап A2): blended-близость — `sim_geo`/`sim_hash` в `plm_analog_sig` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, воркер `geo_similarity_worker.py`, наполнение FTS `plm_search_content`, маршрут `/api/plm/geo`, CLI `geo-index`
                            # 🔴 V239 (15.12.2026, предыдущий релиз): планировщик скана — профиль из настроек, тикер plm_http, guards, state в workers API и вкладка «Воркеры»
                           # 🔴 V236 (13.12.2026): масса подписей из фактических источников — `bodies` / `params.PRO_UNIT_MASS` (цепочка mass_props → bodies → params), покрытие показано замером
