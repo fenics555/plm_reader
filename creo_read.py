@@ -97,6 +97,14 @@ def parse_toc(raw: bytes) -> dict:
             if (ln > 0 and off + ln <= fsize and name != "NEXT_TOC_ENTRY"
                     and name not in out and " " not in name):
                 out[name] = (off, ln)
+    # 16.12.2026 (read_core §25, structural_recon §26): TOC-длины завышены —
+    # реальная граница секции = следующий offset. Урезаем, не меняя off.
+    order = sorted(out.items(), key=lambda kv: kv[1][0])
+    for idx in range(len(order) - 1):
+        nm, (off, ln) = order[idx]
+        nxt = order[idx + 1][1][0]
+        if 0 < nxt - off < ln:
+            out[nm] = (off, nxt - off)
     return out
 
 def real(raw: bytes, key: str):
@@ -487,8 +495,15 @@ def mass_value(raw: bytes, key):
     if raw[p] == 0xF7:
         p += 2
     tag = raw[p]
+    # 16.12.2026: формула top=0x3E+(tag-0x23)//5 доказана только для 0x23/0x28/0x2D
+    # (DENSITY/MASS/VOLUME). Иные теги (напр. 0xE3) — маркеры; иначе мусор 3.6e184 (z1.prt).
+    if tag not in (0x23, 0x28, 0x2D):
+        return None
     top = 0x3E + (tag - 0x23) // 5
     try:
-        return struct.unpack(">d", bytes([top]) + raw[p + 1:p + 7] + b"\x00")[0]
+        v = struct.unpack(">d", bytes([top]) + raw[p + 1:p + 7] + b"\x00")[0]
     except Exception:
         return None
+    if not (1e-12 < abs(v) < 1e12):
+        return None
+    return v
