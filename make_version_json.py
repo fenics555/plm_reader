@@ -27,6 +27,8 @@ CODE_FILES = [
     "plm_graph.py", "plm_graph_page.html",      # V100: PDM-Консоль (HTML-граф)
     # V230: web-first 4-зонный пульт (локальный HTTP 8767) + обязательные корневые файлы
     "plm_http.py", "plm_web_api.py", "tool.json", "smoke_plm_reader.py",
+    # V243: кнопка-лаунчер в 1 клик (START_PLM.bat + plm_launcher.py) — часть поставки
+    "plm_launcher.py", "START_PLM.bat",
     "__init__.py", "STRATEGY_PLM.md",
     "web_ui/index.html", "web_ui/plm.js", "web_ui/plm.css",
     # V243: фактическая витрина (plm_home.UI_HOME = ui\plm) — без неё манифест не проверяет живой UI

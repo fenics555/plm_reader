@@ -1,6 +1,8 @@
 ﻿/* PLM Navigator P0 — vanilla JS, no external libraries. */
 (function () {
   'use strict';
+  var q = new URLSearchParams(location.search);          // V243: ?token= — автоподстановка токена
+  if (q.get('token')) localStorage.setItem('agent_token', q.get('token'));
   var TK = localStorage.getItem('agent_token') || '';
   var $ = function (id) { return document.getElementById(id); };
   var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
