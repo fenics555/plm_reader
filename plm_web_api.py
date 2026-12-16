@@ -102,9 +102,10 @@ def _db():
     return str(LOCAL_DB)
 
 
-def _network_db():
-    s = str(LOCAL_DB).upper()
-    return s.startswith("Z:") or s.startswith("\\\\")
+def _network_db(path=None):
+    """Делегат к дому правила (engine.network_blocked): UNC, `//server`, `\\?\\Z:`, чужая буква диска
+    — закрыто без `PLM_ALLOW_NETWORK_DB=1`."""
+    return _engine.network_blocked(path if path is not None else LOCAL_DB)
 
 
 def _con():

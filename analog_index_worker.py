@@ -70,8 +70,8 @@ def _stop_path(db_path):
 
 
 def _network_db(db_path):
-    s = str(db_path or "").upper()
-    return s.startswith("Z:") or s.startswith("\\\\")
+    import engine as _e                      # дом правила флага (engine.network_blocked)
+    return _e.network_blocked(db_path)
 
 
 def _load_state(db_path):

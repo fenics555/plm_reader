@@ -40,6 +40,53 @@ LOCK_FILE = os.path.join(LAYER_DIR, ".write.lock")
 
 _STATE = {"emits": 0, "last_clean": 0.0}
 
+LOCK_TIMEOUT = 2.0        # окно ожидания межпроцессного lock при записи
+LOCK_STALE = 30.0         # осиротевший lock старше этого порога считается снятым
+
+
+def _claim(stale=LOCK_STALE):
+    """Межпроцессный файловый lock (O_EXCL) — аналог plm_scheduler._claim().
+    Одна запись/ротация JSONL в момент времени: 8765, 8767 и CLI-воркеры пишут в один
+    подслой, без lock строки перемешиваются, а ротация перезаписывает чужие строки."""
+    try:
+        os.makedirs(LAYER_DIR, exist_ok=True)
+        fd = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return LOCK_FILE
+    except FileExistsError:
+        try:
+            if time.time() - os.path.getmtime(LOCK_FILE) > stale:
+                os.remove(LOCK_FILE)
+                fd = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode())
+                os.close(fd)
+                return LOCK_FILE
+        except OSError:
+            return None
+        return None
+    except OSError:
+        return None
+
+
+def _acquire(timeout=LOCK_TIMEOUT, stale=LOCK_STALE):
+    t0 = time.time()
+    while True:
+        lock = _claim(stale)
+        if lock:
+            return lock
+        if time.time() - t0 >= timeout:
+            return None
+        time.sleep(0.05)
+
+
+def _release(lock):
+    try:
+        if lock:
+            os.remove(lock)
+    except OSError:
+        pass
+
 _ERR_KINDS = (
     ("NET_TIMEOUT", ("timeout", "таймаут", "connect", "нет ответа")),
     ("DB_SQL", ("sqlite", "sql", "база", "database", "locked")),
@@ -140,17 +187,19 @@ def emit(sublayer, level, op, ms=0, ok=True, detail=""):
 
 
 def _append(path, line):
+    lock = _acquire()
     try:
-        import msvcrt
         with open(path, "a", encoding="utf-8") as f:
             try:
-                fh = f.fileno()
-                msvcrt.locking(fh, msvcrt.LK_NBLCK, 1)
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             except Exception:                              # noqa: BLE001
-                pass
+                pass                                       # локальный lock — только страховка
             f.write(line + "\n")
     except Exception:                                      # noqa: BLE001
         pass
+    finally:
+        _release(lock)
 
 
 def _rotate_if_needed(days):
@@ -199,13 +248,19 @@ def _rotate_if_needed(days):
 
 
 def cleanup(days=None):
-    """Ротация + очистка записей старше `log_retention_days` (по умолчанию 7)."""
+    """Ротация + очистка записей старше `log_retention_days` (по умолчанию 7).
+    Под межпроцессным lock: без него перезапись живого файла съедает строки другой ноги."""
     d = int(days or retention_days())
     _STATE["last_clean"] = time.time()
+    lock = _acquire(timeout=LOCK_TIMEOUT)
+    if not lock:
+        return (0, 0)                          # другой процесс уже ротирует — не спорим
     try:
         return _rotate_if_needed(d)
     except Exception:                                      # noqa: BLE001
         return (0, 0)
+    finally:
+        _release(lock)
 
 
 def read(sublayer=None, level=None, errors_only=False, limit=200, since=None):

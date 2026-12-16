@@ -48,8 +48,8 @@ def _db_dir(db_path):
 
 
 def _network(p):
-    s = str(p or "").upper()
-    return s.startswith("Z:") or s.startswith("\\\\") or s.startswith("\\\\?\\Z:")
+    import engine as _e                      # дом правила флага (engine.network_blocked)
+    return _e.network_blocked(p)
 
 
 def _state_path(db_path):

@@ -1155,6 +1155,20 @@ def _is_network_root(path):
     return os.path.splitdrive(p)[0].upper() == "Z:"
 
 
+def network_blocked(path):
+    """Закрыт ли путь к базе без явного флага (закон §4.2). Дом флага — этот модуль.
+    Формы: UNC (`\\\\server\\share`), `//server/...`, `\\?\\Z:`, буква из
+    `PLM_NETWORK_DRIVES` (по умолчанию `Z:`). Локальные диски (в т.ч. %TEMP% на C:) — не сеть."""
+    p = str(path or "")
+    if not p:
+        return False
+    if _is_network_root(p):
+        return not _network_roots_allowed()
+    drives = {d.strip().upper().rstrip("\\:") + ":" for d in (os.environ.get("PLM_NETWORK_DRIVES") or "Z:").split(",") if d.strip()}
+    drive = os.path.splitdrive(p)[0].upper()
+    return drive in drives and not _network_roots_allowed()
+
+
 def warehouse_db_dir():
     """ПАПКА БАЗЫ РЯДОМ СО СКЛАДОМ: `<корень>\\plm_reader\\db` — для корней из настроек.
 

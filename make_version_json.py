@@ -126,6 +126,25 @@ def settings_paths_in(names):
     return bad
 
 
+def sync_tool_json(ver, tool_path=None):
+    """Единый источник версии: plm_reader.py APP_VERSION -> tool.json (без ручного рассинхрона).
+    tool.json генерируется gen_contracts.py, но поле `version` обязано идти из APP_VERSION."""
+    tp = tool_path or os.path.join(HERE, "tool.json")
+    if not os.path.isfile(tp):
+        return "нет tool.json"
+    try:
+        with open(tp, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:                                  # noqa: BLE001
+        return "tool.json не читается: %s" % e
+    if data.get("version") != ver:
+        data["version"] = ver
+        with open(tp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        print("tool.json: версия синхронизирована с APP_VERSION -> %s" % ver)
+    return None
+
+
 def main():
     # 🔴 Закон №7 (Четыре Моста): release-гейт — неполные мосты отменяют сборку манифеста.
     try:
@@ -148,6 +167,9 @@ def main():
     except Exception as _e:                       # noqa: BLE001
         print("bridge_check: не выполнен (%s) — продолжаю" % _e)
     ver, num = current_version()
+    _tj = sync_tool_json(ver)
+    if _tj:
+        print("make_version_json: tool.json — %s" % _tj)
     files = {}
     for name in CODE_FILES:
         p = os.path.join(HERE, name)
@@ -204,6 +226,16 @@ def verify(manifest_path=None):
             bad.append(name + " (нет файла)")
         elif sha256(p) != h:
             bad.append(name)
+    tj = os.path.join(HERE, "tool.json")
+    if os.path.isfile(tj):
+        try:
+            with open(tj, encoding="utf-8") as f:
+                tdata = json.load(f)
+            if tdata.get("version") != man.get("version"):
+                bad.append("tool.json (версия %s != манифест %s)"
+                           % (tdata.get("version"), man.get("version")))
+        except Exception as e:                              # noqa: BLE001
+            bad.append("tool.json (не читается: %s)" % e)
     if bad:
         print("verify: РАСХОЖДЕНИЯ (%d): %s" % (len(bad), ", ".join(bad)))
     else:
