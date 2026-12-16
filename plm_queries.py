@@ -471,8 +471,10 @@ def material_summary(model, depth=40, limit=500):
 GEO_SIG_SQL = ("ROUND(b.volume,6)||'|'||ROUND(b.surfarea,6)||'|'||ROUND(b.mass,6)")
 
 
-def audit_duplicates(limit=100, entries=6, db=None):
-    """Аудит КД: два класса аномалий на полной базе (V241, Этап 2). Только чтение.
+def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
+    """Аудит КД: два класса аномалий на полной базе (V241, Этап 2; V248 — бейдж регенерации).
+    Только чтение БД; пустой `regen_state` дочитывается СКАНЕРОМ (`plm_scanner.ensure_regen_status`),
+    `regen_only=True` — оставляет только группы, где есть файл «Требует регенерации».
 
     1) «Одно обозначение — разная геометрия/масса»: обозначение записано в нескольких
        путях, отпечаток `(volume, surfarea, mass)` по `bodies` различается.
@@ -488,19 +490,25 @@ def audit_duplicates(limit=100, entries=6, db=None):
         g1 = con.execute(
             "SELECT UPPER(s.designation) AS des, COUNT(DISTINCT s.path) AS paths,"
             " COUNT(DISTINCT " + GEO_SIG_SQL + ") AS geos,"
-            " COUNT(DISTINCT ROUND(b.mass,6)) AS masses"
+            " COUNT(DISTINCT ROUND(b.mass,6)) AS masses,"
+            " SUM(CASE WHEN COALESCE(h.regen_state,'') = 'dirty' THEN 1 ELSE 0 END) AS dirty"
             " FROM snapshots s JOIN bodies b ON b.path = s.path"
-            " WHERE COALESCE(s.designation,'') <> '' GROUP BY des HAVING geos > 1").fetchall()
-        t1 = [(r[0], r[1], r[2], r[3]) for r in sorted(g1, key=lambda r: (-r[2], r[0]))][:limit]
+            " LEFT JOIN health h ON h.path = s.path"
+            " WHERE COALESCE(s.designation,'') <> '' GROUP BY des"
+            " HAVING geos > 1 AND (COALESCE(?, 0) = 0 OR dirty > 0)",
+            (1 if regen_only else 0,)).fetchall()
+        t1 = [(r[0], r[1], r[2], r[3], r[4]) for r in sorted(g1, key=lambda r: (-r[2], r[0]))][:limit]
         rows1 = []
-        for des, paths, geos, masses in t1:
-            ent = [[r[0], r[1], r[2], r[3], r[4]] for r in con.execute(
-                "SELECT s.model, s.path, ROUND(b.volume,6), ROUND(b.surfarea,6), ROUND(b.mass,6)"
+        for des, paths, geos, masses, dirty in t1:
+            ent = [[r[0], r[1], r[2], r[3], r[4], r[5]] for r in con.execute(
+                "SELECT s.model, s.path, ROUND(b.volume,6), ROUND(b.surfarea,6), ROUND(b.mass,6),"
+                " COALESCE(h.regen_state,'')"
                 " FROM snapshots s JOIN bodies b ON b.path = s.path"
+                " LEFT JOIN health h ON h.path = s.path"
                 " WHERE UPPER(s.designation) = ? GROUP BY s.path ORDER BY s.path LIMIT ?",
                 (des, entries)).fetchall()]
             rows1.append({"designation": des, "paths": paths, "geometries": geos,
-                          "masses": masses, "entries": ent})
+                          "masses": masses, "dirty": dirty, "entries": ent})
 
         base_case = ("CASE WHEN INSTR(UPPER(s.designation),'-VAR') > 0"
                      " THEN SUBSTR(UPPER(s.designation),1,INSTR(UPPER(s.designation),'-VAR')-1)"
@@ -512,18 +520,23 @@ def audit_duplicates(limit=100, entries=6, db=None):
         g2 = con.execute(
             "WITH geo AS ("
             " SELECT UPPER(s.designation) AS des, s.model AS model, " + GEO_SIG_SQL + " AS sig,"
-            "        " + base_case + " AS base, " + std_case + " AS std"
+            "        " + base_case + " AS base, " + std_case + " AS std,"
+            "        CASE WHEN COALESCE(h.regen_state,'') = 'dirty' THEN 1 ELSE 0 END AS dirty"
             " FROM snapshots s JOIN bodies b ON b.path = s.path"
+            " LEFT JOIN health h ON h.path = s.path"
             " WHERE COALESCE(s.designation,'') <> '')"
             " SELECT sig, COUNT(DISTINCT des), COUNT(DISTINCT model), COUNT(DISTINCT base),"
-            "        MAX(std) FROM geo GROUP BY sig HAVING COUNT(DISTINCT des) > 1").fetchall()
+            "        MAX(std), SUM(dirty) FROM geo GROUP BY sig"
+            " HAVING COUNT(DISTINCT des) > 1 AND (COALESCE(?, 0) = 0 OR SUM(dirty) > 0)",
+            (1 if regen_only else 0,)).fetchall()
         t2 = sorted(g2, key=lambda r: (-r[1], r[0]))[:limit]
         rows2 = []
-        for sig, des_cnt, model_cnt, base_cnt, std in t2:
-            sample = [[r[0], r[1]] for r in con.execute(
-                "SELECT DISTINCT UPPER(s.designation), COALESCE(g.kind,'—')"
+        for sig, des_cnt, model_cnt, base_cnt, std, dirty in t2:
+            sample = [[r[0], r[1], r[2]] for r in con.execute(
+                "SELECT DISTINCT UPPER(s.designation), COALESCE(g.kind,'—'), COALESCE(h.regen_state,'')"
                 " FROM snapshots s JOIN bodies b ON b.path = s.path"
                 " LEFT JOIN graph_nodes g ON g.model = s.model"
+                " LEFT JOIN health h ON h.path = s.path"
                 " WHERE " + GEO_SIG_SQL + " = ? AND COALESCE(s.designation,'') <> ''"
                 " ORDER BY 1 LIMIT ?", (sig, entries)).fetchall()]
             first_model = con.execute(
@@ -531,9 +544,19 @@ def audit_duplicates(limit=100, entries=6, db=None):
                 " WHERE " + GEO_SIG_SQL + " = ? ORDER BY UPPER(s.designation) LIMIT 1",
                 (sig,)).fetchone()
             rows2.append({"signature": sig, "designations": des_cnt, "models": model_cnt,
-                          "strict": base_cnt > 1, "standard": bool(std),
+                          "strict": base_cnt > 1, "standard": bool(std), "dirty": dirty,
                           "model": first_model[0] if first_model else None, "sample": sample})
+        # V248: пустой канон дочитываем сканером (не более 40 файлов на запрос), затем пересчёт dirty
+        import plm_scanner as _sc
+        lazy = 0
+        for r in rows1:
+            for e in r["entries"]:
+                if not e[5] and lazy < 40:
+                    e[5] = _sc.ensure_regen_status(e[1], e[0], con, db)
+                    lazy += 1
+            r["dirty"] = sum(1 for e in r["entries"] if e[5] == _sc.REGEN_DIRTY)
         out = {"ok": True, "db": db or str(active_db()),
+               "regen_only": bool(regen_only), "lazy_filled": lazy,
                "class1": {"groups": len(g1), "rows": rows1},
                "class2": {"groups": len(g2),
                           "designations": sum(r[1] for r in g2),

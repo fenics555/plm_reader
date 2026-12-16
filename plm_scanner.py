@@ -569,17 +569,42 @@ def extract_equations(raw, anchors):
 
 _RX_REGSTAT = re.compile(rb"reg_status\x00(.)")
 
+# 🔴 V248 (слово владельца 16.12.2026): КАНОН состояния регенерации — `reg_status\0` + 1 байт
+# (эталон `SKILL_creo_raw_reader.md` §0з): `0x00` = clean, ненулевой (`0x66`) = dirty,
+# ключа нет = архивный формат `PART 797` (замер 120 файлов: none — 48, все — 797).
+REGEN_CLEAN = "clean"
+REGEN_DIRTY = "dirty"
+REGEN_ARCHIVE = "archive_797"
+REGEN_LABELS = {REGEN_CLEAN: "Регенерирована", REGEN_DIRTY: "Требует регенерации",
+                REGEN_ARCHIVE: "Архив 797"}
+
+
+def regen_state(byte):
+    """Байт после `reg_status\0` → канон. `None` = ключа нет → архив 797."""
+    if byte is None:
+        return REGEN_ARCHIVE
+    return REGEN_CLEAN if byte == 0 else REGEN_DIRTY
+
+
+def _regstate_key(raw):
+    """Первое вхождение `reg_status\0` в файле (для lazy-дочитывания без полного разбора)."""
+    m = _RX_REGSTAT.search(raw)
+    return None if not m else m.group(1)[0]
+
 
 # ── 3.6. ЗДОРОВЬЕ (без Creo) ─────────────────────────────────────────────────
 def extract_health(raw, anchors):
-    out = {"regen": "", "reg_status": "", "inactive": 0}
+    out = {"regen": "", "reg_status": "", "state": "", "inactive": 0}
     for pos in anchors.get(b"reg_status", []):
         m = _RX_REGSTAT.match(raw, pos)
         if m:
             b = m.group(1)[0]
             out["reg_status"] = str(b)
             out["regen"] = "ok" if b == 0 else "требует регенерации"
+            out["state"] = regen_state(b)
             break
+    if not out["state"]:
+        out["state"] = REGEN_ARCHIVE
     out["inactive"] = len(anchors.get(b"inactive_geom", []))
     return out
 
@@ -1720,10 +1745,10 @@ def write_item(con, path, boxes):
     # --- ЗДОРОВЬЕ ---
     h = boxes.get("health") or {}
     if h:
-        con.execute("INSERT OR REPLACE INTO health(path,model,regen,reg_status,inactive) "
-                    "VALUES (?,?,?,?,?)",
+        con.execute("INSERT OR REPLACE INTO health(path,model,regen,reg_status,inactive,regen_state) "
+                    "VALUES (?,?,?,?,?,?)",
                     (path, m, h.get("regen"), h.get("reg_status"),
-                     int(h.get("inactive") or 0)))
+                     int(h.get("inactive") or 0), h.get("state") or ""))
         n += 1
 
     # 🔴 V225: ПРЕВЬЮ В БАЗЕ (таблица `media`) — только байты, уже прочитанные сканером (§96.1)
@@ -1751,6 +1776,65 @@ def write_item(con, path, boxes):
             con.executemany(_sql, _rows)
 
     return n
+
+
+def ensure_regen_status(path, model, con=None, db=None):
+    """V248 (слово владельца): ДОЧИТЫВАНИЕ статуса регенерации для открытой карточки/аудита.
+
+    Если в `health` уже есть канон — вернуть его. Если строки нет (или `regen_state` пуст) —
+    прочитать файл ОДНИМ проходом, вычислить канон и пополнить СВОЮ таблицу `health`
+    (пишет только сканер, §2 PLM-закона). Возвращает clean / dirty / archive_797;
+    '' — если файл недоступен (шара offline) и в базе ничего нет.
+    """
+    state = ""
+    raw_status = ""
+    if con is not None:
+        try:
+            r = con.execute("SELECT regen_state, reg_status FROM health WHERE path = ?",
+                            (path,)).fetchone()
+            if r:
+                state = str(r[0] or "")
+                raw_status = str(r[1] or "")
+        except sqlite3.Error:
+            pass
+    if state:
+        return state
+    if raw_status.isdigit():                      # строка есть, канона нет → выводим из байта
+        state = regen_state(int(raw_status))
+    else:
+        try:
+            raw = read_file(path)
+        except Exception:
+            return state
+        byte = _regstate_key(raw)
+        state = regen_state(byte)
+        if byte is not None:
+            raw_status = str(byte)
+    if con is not None:
+        try:
+            m = model or model_of(path)
+            row = (path, m,
+                   "ok" if state == REGEN_CLEAN else
+                   ("требует регенерации" if state == REGEN_DIRTY else ""),
+                   raw_status, 0, state)
+            try:
+                con.execute(
+                    "INSERT OR REPLACE INTO health(path,model,regen,reg_status,inactive,regen_state) "
+                    "VALUES (?,?,?,?,?,?)", row)
+                con.commit()
+            except sqlite3.OperationalError:          # соединение `ro` → пишем через нормальный connect
+                import engine as _e
+                wc = _e.connect(db=db)
+                try:
+                    wc.execute(
+                        "INSERT OR REPLACE INTO health(path,model,regen,reg_status,inactive,regen_state) "
+                        "VALUES (?,?,?,?,?,?)", row)
+                    wc.commit()
+                finally:
+                    wc.close()
+        except sqlite3.Error:
+            pass
+    return state
 
 
 def write_folder(folder, limit=100):

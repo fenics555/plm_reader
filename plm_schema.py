@@ -56,8 +56,10 @@ CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY, parent TEXT, depth IN
 -- `try/except`, исключение гасилось, и в боевой базе таблицы `health` НЕ БЫЛО — «no such table:
 -- health», история/здоровье файлов не выводились). Теперь создаётся здесь, в `connect()`.
 -- Владелец: «Нужно знать историю и ЗДОРОВЬЕ файлов крео».
+-- 🔴 V248 (16.12.2026, слово владельца): `regen_state` — канон бейджа регенерации
+-- (`clean` / `dirty` / `archive_797`), §0з SKILL_creo_raw_reader.md. Пишет только СКАНЕР.
 CREATE TABLE IF NOT EXISTS health (path TEXT PRIMARY KEY, model TEXT, regen TEXT,
-  reg_status TEXT, inactive INTEGER, geom_rev TEXT);
+  reg_status TEXT, inactive INTEGER, geom_rev TEXT, regen_state TEXT);
 -- 🔴 V141 (30.10.2026, слово владельца): «каждый параметр — в своей ячейке». Нормализация по СУЩНОСТЯМ.
 -- Причина: `params` (1 135 928 строк) — «солянка»: обозначение, масса, единицы, материал в одной куче.
 -- Теперь: внутренние PRO_MP_* → mass_props; размеры → dimensions; дерево → features;

@@ -181,6 +181,11 @@ def _node_card(con, model):
         "SELECT COUNT(DISTINCT parent) FROM links WHERE child=? "
         "AND (origin IS NULL OR origin<>'built') "
         "AND (source IS NULL OR source NOT IN ('mentions','family'))", (canon,)).fetchone()[0]
+    # 🔴 V248 (слово владельца): бейдж статуса регенерации. Канон — из `health` (таблица сканера);
+    # если для открытой карточки он пуст — дочитываем файл сканером (`ensure_regen_status`).
+    import plm_scanner as _sc
+    pth = g.get("path") or s.get("path") or ""
+    regen = _sc.ensure_regen_status(pth, canon, con) if pth else ""
     return {
         "model": model,
         "kind": g.get("kind") or "",
@@ -200,6 +205,8 @@ def _node_card(con, model):
         "sheet_size": drawing["sheet_size"] if drawing else "",
         "mtime": s.get("mtime") or 0,
         "role": s.get("role") or "",
+        "regen_state": regen,
+        "regen_label": _sc.REGEN_LABELS.get(regen, "—"),
     }
 
 
@@ -273,6 +280,7 @@ def _filter_nodes(nodes, f):
     q = str(f.get("q") or "").lower().strip()
     kind = str(f.get("kind") or "").upper()
     material = str(f.get("material") or "").lower().strip()
+    regen = str(f.get("regen") or "").strip().lower()      # V248: фильтр по бейджу регенерации
     hide_service = bool(f.get("hide_service", True))
     hide_fasteners = bool(f.get("hide_fasteners", False))
     out = []
@@ -280,6 +288,8 @@ def _filter_nodes(nodes, f):
         if kind and kind not in (n.get("kind") or "").upper():
             continue
         if material and material not in (n.get("material") or "").lower():
+            continue
+        if regen and (n.get("regen_state") or "") != regen:
             continue
         if hide_service and _is_service(n.get("model")) or hide_service and _is_service(n.get("designation")):
             continue
@@ -767,12 +777,23 @@ def html_card(model):
     finally:
         con.close()
     tr = "".join("<tr><td>%s</td><td>%s</td></tr>" % (html.escape(str(r[0])), r[1]) for r in children)
+    import plm_scanner as _sc
+    st = card.get("regen_state") or ""
+    cls = {"clean": "clean", "dirty": "dirty", "archive_797": "archive"}.get(st, "")
+    badge = html.escape(_sc.REGEN_LABELS.get(st, "—"))
     body = ("<!doctype html><meta charset='utf-8'><title>PLM %s</title>"
             "<style>body{font:14px Segoe UI,Arial;margin:24px}table{border-collapse:collapse}"
-            "td,th{border:1px solid #ccc;padding:5px 8px}</style>"
-            "<h1>%s — %s</h1><p>Модель: <b>%s</b> · ревизия %s · материал %s · тип %s</p>"
+            "td,th{border:1px solid #ccc;padding:5px 8px}"
+            ".badge{display:inline-block;border:1px solid #bbb;border-radius:999px;"
+            "padding:2px 8px;font-size:12px}"
+            ".badge.clean{border-color:#1f5b31;color:#1f7a3d}"
+            ".badge.dirty{border-color:#8a2a2a;color:#b23434}"
+            ".badge.archive{border-color:#6b5b1f;color:#8a7a2a}</style>"
+            "<h1>%s — %s <span class=\"badge %s\">%s</span></h1>"
+            "<p>Модель: <b>%s</b> · ревизия %s · материал %s · тип %s</p>"
             "<h2>Состав</h2><table><tr><th>Ребёнок</th><th>Кол-во</th></tr>%s</table>") % (
         html.escape(model), html.escape(card.get("designation") or model), html.escape(card.get("name") or ""),
+        html.escape(card.get("regen_state") or ""), badge,
         html.escape(model), html.escape(card.get("rev") or "—"), html.escape(card.get("material") or "—"),
         html.escape(card.get("kind") or "—"), tr)
     return body.encode("utf-8")
@@ -2011,8 +2032,10 @@ def handle_get(handler, p, qs):
         if p == "/api/plm/audit/duplicates":
             import plm_queries as Q
             lim = max(1, min(int((qs.get("limit") or ["100"])[0] or 100), 500))
+            # V248: `?regen=dirty` — фильтр «Требует регенерации» в Аудите КД
+            regen = str((qs.get("regen") or [""])[0] or "").strip().lower()
             t0 = time.time()
-            res = Q.audit_duplicates(lim)
+            res = Q.audit_duplicates(lim, regen_only=(regen == "dirty"))
             _home("PLM", "INFO", "audit", "audit_duplicates", limit=lim,
                   class1_groups=res["class1"]["groups"],
                   class2_groups=res["class2"]["groups"],

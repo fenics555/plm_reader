@@ -67,7 +67,11 @@ import plm_logger as _LOG   # V242: сквозной журнал по подс�
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 11         # ← версия схемы, которую ждёт ЭТОТ код (V240: geo_sig/topo_sig/gt_hash)
+SCHEMA_VERSION = 12         # ← версия схемы, которую ждёт ЭТОТ код (V248: health.regen_state)
+                            # V248 (16.12.2026): 11 → 12 — `_mig_11_to_12`: `health.regen_state`
+                            # — канон бейджа регенерации (clean / dirty / archive_797). Только
+                            # ADD COLUMN; данные заполняет сканер (свои таблицы), при открытии
+                            # карточки статус дочитывается (`plm_scanner.ensure_regen_status`).
                             # V235 (13.12.2026): 7 → 8 — `_mig_7_to_8`: кэш структурных подписей
                             # аналогов `plm_analog_sig` + перевёрнутый индекс `plm_analog_sig_terms`.
                             # Миграция создаёт ТОЛЬКО таблицы/индексы; заполнение — воркер
@@ -103,7 +107,7 @@ SCHEMA = {
     "dimensions":  ["path", "model", "feat_id", "dim_type", "nominal", "tol_class", "tol_type", "bound", "dim_name"],
     "dim_all":     ["path", "model", "feat_id", "nominal", "idx"],
     "equations":   ["path", "model", "kind", "name", "expression", "old_val", "new_val", "feat_id"],
-    "health":      ["path", "model", "regen", "reg_status", "inactive", "geom_rev"],
+    "health":      ["path", "model", "regen", "reg_status", "inactive", "geom_rev", "regen_state"],
     "history":     ["path", "model", "ts", "user", "computer", "creo", "rev", "action", "ts_int"],
     "changes":     ["id", "item", "rev", "kind", "descr", "who", "ts"],
     "family":      ["generic", "instance", "params", "source"],
@@ -644,18 +648,40 @@ def _mig_10_to_11(con):
     con.commit()
 
 
+def _mig_11_to_12(con):
+    """V11 → V12 (V248, 16.12.2026, слово владельца): `health.regen_state` — канон бейджа
+    статуса регенерации (`clean` / `dirty` / `archive_797`, §0з SKILL_creo_raw_reader.md).
+
+    Только ALTER + INDEX (закон миграций — данные не трогаем): значения пишет сканер в свою
+    таблицу, а для уже открытых карточек статус дочитывается через
+    `plm_scanner.ensure_regen_status`. Идемпотентно.
+    """
+    cur = con.cursor()
+    try:
+        if not _has_col(cur, "health", "regen_state"):
+            cur.execute("ALTER TABLE health ADD COLUMN regen_state TEXT")
+    except sqlite3.Error:
+        pass
+    try:
+        cur.execute("CREATE INDEX IF NOT EXISTS ix_health_state ON health(regen_state)")
+    except sqlite3.Error:
+        pass
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
     (2, _mig_2_to_3),           # 2 → 3   чистка следов V167 (дубли связей)
     (3, _mig_3_to_4),           # 3 → 4   ИНДЕКСЫ по колонкам очистки (скан ×168 быстрее)
-    (4, _mig_4_to_5),           # 4 → 5   `media` (BLOB превью) — штатная миграция схемы
+    (4, _mig_4_to_5),           # 4 → 5   `media` (BLOB) — штатная миграция схемы
     (5, _mig_5_to_6),           # 5 → 6   P1: status/system/confidence + FTS5 plm_search
     (6, _mig_6_to_7),           # 6 → 7   P2: occurrences (instance_path/refset/load_state)
     (7, _mig_7_to_8),           # 7 → 8   V235: plm_analog_sig + plm_analog_sig_terms
     (8, _mig_8_to_9),           # 8 → 9   V237 (A2): sim_geo + sim_hash (blended-формула)
     (9, _mig_9_to_10),          # 9 → 10  V240 (Этап 1): geo_sig + topo_sig + gt_hash
     (10, _mig_10_to_11),        # 10 → 11 V247: `mesh_blobs` — ультра-сжатые 3D-ячейки (.s3d)
+    (11, _mig_11_to_12),        # 11 → 12 V248: `health.regen_state` + индекс бейджа
 ]
 
 
