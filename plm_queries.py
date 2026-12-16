@@ -469,11 +469,18 @@ def material_summary(model, depth=40, limit=500):
 
 
 GEO_SIG_SQL = ("ROUND(b.volume,6)||'|'||ROUND(b.surfarea,6)||'|'||ROUND(b.mass,6)")
+# V248: канон бейджа — из `regen_state`, а если колонка пуста, но байт сохранён — вывод из него
+# (`0` → clean, ненулевой → dirty, пустой `reg_status` при СТРОКИ в health → ключа нет → archive_797).
+# Строки в health нет → '' (неизвестно), чтобы lazy-дочитывание сканером сохранилось.
+STATE_SQL = ("(CASE WHEN h.path IS NULL THEN '' ELSE COALESCE(NULLIF(h.regen_state,''),"
+             " (CASE WHEN COALESCE(h.reg_status,'') = '' THEN 'archive_797'"
+             " WHEN CAST(h.reg_status AS INTEGER) = 0 THEN 'clean' ELSE 'dirty' END)) END)")
 
 
 def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
     """Аудит КД: два класса аномалий на полной базе (V241, Этап 2; V248 — бейдж регенерации).
-    Только чтение БД; пустой `regen_state` дочитывается СКАНЕРОМ (`plm_scanner.ensure_regen_status`),
+    Только чтение БД; пустой `regen_state` выводится из сохранённого байта `reg_status` (STATE_SQL),
+    а если байта в базе нет — дочитывается СКАНЕРОМ (`plm_scanner.ensure_regen_status`),
     `regen_only=True` — оставляет только группы, где есть файл «Требует регенерации».
 
     1) «Одно обозначение — разная геометрия/масса»: обозначение записано в нескольких
@@ -491,7 +498,7 @@ def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
             "SELECT UPPER(s.designation) AS des, COUNT(DISTINCT s.path) AS paths,"
             " COUNT(DISTINCT " + GEO_SIG_SQL + ") AS geos,"
             " COUNT(DISTINCT ROUND(b.mass,6)) AS masses,"
-            " SUM(CASE WHEN COALESCE(h.regen_state,'') = 'dirty' THEN 1 ELSE 0 END) AS dirty"
+            " SUM(CASE WHEN " + STATE_SQL + " = 'dirty' THEN 1 ELSE 0 END) AS dirty"
             " FROM snapshots s JOIN bodies b ON b.path = s.path"
             " LEFT JOIN health h ON h.path = s.path"
             " WHERE COALESCE(s.designation,'') <> '' GROUP BY des"
@@ -502,7 +509,7 @@ def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
         for des, paths, geos, masses, dirty in t1:
             ent = [[r[0], r[1], r[2], r[3], r[4], r[5]] for r in con.execute(
                 "SELECT s.model, s.path, ROUND(b.volume,6), ROUND(b.surfarea,6), ROUND(b.mass,6),"
-                " COALESCE(h.regen_state,'')"
+                " " + STATE_SQL +
                 " FROM snapshots s JOIN bodies b ON b.path = s.path"
                 " LEFT JOIN health h ON h.path = s.path"
                 " WHERE UPPER(s.designation) = ? GROUP BY s.path ORDER BY s.path LIMIT ?",
@@ -521,7 +528,7 @@ def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
             "WITH geo AS ("
             " SELECT UPPER(s.designation) AS des, s.model AS model, " + GEO_SIG_SQL + " AS sig,"
             "        " + base_case + " AS base, " + std_case + " AS std,"
-            "        CASE WHEN COALESCE(h.regen_state,'') = 'dirty' THEN 1 ELSE 0 END AS dirty"
+             "        CASE WHEN " + STATE_SQL + " = 'dirty' THEN 1 ELSE 0 END AS dirty"
             " FROM snapshots s JOIN bodies b ON b.path = s.path"
             " LEFT JOIN health h ON h.path = s.path"
             " WHERE COALESCE(s.designation,'') <> '')"
@@ -533,7 +540,7 @@ def audit_duplicates(limit=100, entries=6, db=None, regen_only=False):
         rows2 = []
         for sig, des_cnt, model_cnt, base_cnt, std, dirty in t2:
             sample = [[r[0], r[1], r[2]] for r in con.execute(
-                "SELECT DISTINCT UPPER(s.designation), COALESCE(g.kind,'—'), COALESCE(h.regen_state,'')"
+                 "SELECT DISTINCT UPPER(s.designation), COALESCE(g.kind,'—'), " + STATE_SQL +
                 " FROM snapshots s JOIN bodies b ON b.path = s.path"
                 " LEFT JOIN graph_nodes g ON g.model = s.model"
                 " LEFT JOIN health h ON h.path = s.path"

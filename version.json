@@ -2,7 +2,7 @@
  "version": "V248",
  "version_num": 248,
  "date": "16.12.2026",
- "notes": "V248 reg_status badge: scanner extract/ensure + health.regen_state schema 12 + API/UI badge + audit filter regen=dirty",
+ "notes": "V248 audit badge: STATE_SQL derives canon from stored reg_status byte (no file read), STATE.md",
  "schema_version": 12,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -53,7 +53,7 @@
   "mesh_codec.py": "48323ca448e6af110cf3e49e46c9a657a3938a56ec79003b30c97da084e11748",
   "mesh_builder.py": "d2f6d961464922e34dfaf2d01e18a4da4956aed2ba4d9692ac19bf0bc9442851",
   "ui/plm/widget3d.js": "1f0b3e30f3ec8c7d468be326238ff8b728a6955446143012500162f480f1d0ae",
-  "plm_queries.py": "fb9857f302fa2fac1b73348b1cd28893c4c54d88599f33c5d78f2420bec3f100",
+  "plm_queries.py": "c00b80730fef55f45e720f745de84d9832788934566493723633de0b8142b7b3",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
   "plm_build_links.py": "d7e82f8d6b14e04c870bbec8499bdf01f50f7232213f8b37c0b643cd844b97a9",
   "plm_database.py": "0cfc4414d7abdc66dc4cced1539e641b4c729100b4dd20f5b254980b75eb989a",
@@ -67,7 +67,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "613fdd4eca4388720bb58f3179f8a6e4e06e5d4307a7bb48acc1c6f52c65cc9d",
+  "STATE.md": "55887f398025e37c9a08f68ab581587e6a259a1621f1cfbd48e62a8369eecd98",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
