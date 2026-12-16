@@ -76,6 +76,27 @@ check("/api/river/events" in river_js and "/api/river/stream" in river_js,
 check("/api/flower/graph" in flower_js, "flower.js зовёт /api/flower/graph")
 check("<svg" in river_html and "<svg" in flower_html, "обе страницы содержат SVG")
 
+# ── 1.1 V250: встроенность в пульт, фильтр ext_poll, плавные русла ──
+idx_html = _read("index.html")
+app_js = _read("app.js")
+river_py = ""
+try:
+    with open(os.path.join(AG, "web", "routes_river.py"), encoding="utf-8") as f:
+        river_py = f.read()
+except Exception:
+    pass
+check('data-tab="river"' in idx_html and 'data-tab="flower"' in idx_html and
+      "embed-river" in idx_html and "embed-flower" in idx_html,
+      "V250: Река/Цветок — вкладки пульта (iframe), а не отдельные страницы")
+check("ensureEmbed" in app_js and "data-src" in idx_html,
+      "V250: app.js лениво подключает встроенные страницы")
+check("embedded" in river_html and "embedded" in flower_html,
+      "V250: страницы распознают встроенность в пульт")
+check("bedPath" in river_js and 'class="bed"' in river_js,
+      "V250: в Реке — плавные SVG-русла (кривые) по времени")
+check("ext_poll" in river_py and "/api/ext/poll" in river_py,
+      "V250: фильтр спама поллинга Chrome-моста в routes_river.py")
+
 # ── 2. Синтаксис JS (node --check) ──
 node = shutil.which("node")
 if node:
@@ -104,6 +125,9 @@ else:
           "GET /api/river/events", "code=%s count=%s" % (code, j.get("count") if isinstance(j, dict) else "?"))
     check(isinstance(j, dict) and "color" in (evs[0] if evs else {}),
           "у событий есть цвет/тип", "types=%s" % (list(j.get("counts") or {}) if isinstance(j, dict) else []))
+    check(isinstance(evs, list) and not any("ext_poll" in (e.get("title") or "") or
+          "/api/ext/poll" in (e.get("title") or "") for e in evs),
+          "V250: в живом потоке нет ext_poll-спама", "count=%s" % (j.get("count") if isinstance(j, dict) else "?"))
 
     code, j = jcall("/api/river/stream?poll=1&limit=5")
     check(code == 200 and j.get("ok") is True, "GET /api/river/stream?poll=1",

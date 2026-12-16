@@ -289,6 +289,20 @@ def norm_path(s):
     if s and os.path.isfile(s):
         s = os.path.dirname(s)
     return s
+
+def _effective_value(key, cur):
+    """V250: фактический вычисленный путь для special-полей, где в JSON хранится ""
+    (автоопределение). Z: не трогаем: локальная ветка автопоиска — папка инструмента.
+    Явный путь владельца всегда главнее."""
+    v = norm_path(str(cur.get(key) or ""))
+    if v:
+        return v
+    if key == "db_dir":
+        return DATA_DIR
+    if key == "purge_backup_dir":
+        return os.path.join(DATA_DIR, "_purge_backup")
+    return v
+
 def apply_db_paths(settings, eng):
     """Применить настройки базы ДО первого обращения к ней: рабочая папка + пути зеркал.
 
@@ -770,9 +784,16 @@ def settings_registry_json(settings=None):
                 default = []
             else:
                 default = ""
-        out.append({"group": g, "key": k, "label": lab, "type": t,
-                    "lo": lo, "hi": hi, "default": default,
-                    "value": cur.get(k, default)})
+        entry = {"group": g, "key": k, "label": lab, "type": t,
+                 "lo": lo, "hi": hi, "default": default,
+                 "value": cur.get(k, default)}
+        # V250: special-поля (db_dir, purge_backup_dir, config_pro и пр.) отдают
+        # фактический вычисленный путь, когда в JSON пусто (= автоопределение).
+        if t == "special":
+            entry["effective_value"] = (_effective_value(k, cur)
+                                        if isinstance(cur.get(k, default), str)
+                                        else cur.get(k, default))
+        out.append(entry)
     return {"ok": True, "settings_file": SETTINGS_FILE,
             "settings_version": cur.get("settings_version"), "entries": out}
 

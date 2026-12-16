@@ -956,7 +956,9 @@
         groups[g].forEach(function (e) {
           html += '<div class="st-row" data-key="' + esc(e.key) + '" data-type="' + esc(e.type) +
             '" data-sec="' + esc(g) + '"><div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
-            ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span></div>' + stField(e) + '</div>';
+            ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span>' +
+            (e.effective_value && e.effective_value !== e.value ? ' <span class="st-eff">факт.: ' + esc(e.effective_value) + '</span>' : '') +
+            '</div>' + stField(e) + '</div>';
         });
         html += '</div>';
       });

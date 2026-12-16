@@ -50,13 +50,15 @@ css = _read(os.path.join(PLM_UI, "plm.css"))
 api = _read(os.path.join(HOME, "plm_web_api.py"))
 nav = _read(os.path.join(AG, "plm_nav_api.py"))
 check('data-mode="settings"' in idx and "Настройки" in idx, "index.html: вкладка «Настройки»")
-check("V249" in idx, "index.html: версия V249")
+check("V250" in idx, "index.html: версия V250")
 check("function loadSettings" in js and "/api/plm/settings" in js,
       "plm.js: loadSettings → /api/plm/settings")
 check("st-search" in js and "st-save" in js and "st-resetall" in js,
       "plm.js: поиск + «Сохранить» + «Сбросить к умолчанию»")
 check("Сохранить" in js and "Сбросить к умолчанию" in js, "plm.js: подписи кнопок")
 check(".st-panel" in css and ".st-row" in css, "plm.css: стили вкладки (.st-panel/.st-row)")
+check("padding-bottom:120px" in css, "V250: plm.css: нижний отступ списка настроек (120px)")
+check("st-eff" in js, "V250: plm.js: вывод фактического пути special-полей (st-eff)")
 check("settings_registry_json" in api, "plm_web_api: GET-ручка использует полный реестр")
 check('p == "/api/plm/settings"' in api, "plm_web_api: ручка /api/plm/settings")
 check("update_settings" in api, "plm_web_api: POST использует plm_settings.update_settings")
@@ -83,6 +85,17 @@ check(all(e.get("group") and e.get("label") and e.get("default") is not None and
       "реестр: группа/описание/дефолт/значение у каждой строки")
 check(any(e["key"] == "max_size_mb" and e["group"] == "СКАН" for e in reg.get("entries", [])),
       "реестр: max_size_mb в группе СКАН")
+need_keys = {"backup_keep", "mirror_keep", "mirror_full_only", "db_dir",
+             "purge_backup_dir", "config_pro", "schedule_enabled", "schedule_time",
+             "schedule_days", "log_retention_days", "log_layers"}
+keys = {e["key"] for e in reg.get("entries", [])}
+check(need_keys <= keys, "V250: полнота — все настройки выведены (backup/mirror/paths/расписание/логи)",
+      ",".join(sorted(need_keys - keys)) or "все")
+eff = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e["type"] == "special"}
+check(all("effective_value" in e for e in reg.get("entries", []) if e["type"] == "special"),
+      "V250: effective_value у каждого special-поля")
+check(eff.get("db_dir") == S.DATA_DIR and eff.get("purge_backup_dir") == os.path.join(S.DATA_DIR, "_purge_backup"),
+      "V250: фактические пути при пустом special (автоопределение)", str(eff.get("db_dir")))
 
 r1 = S.update_settings({"show_limit": "abc"}, path=spath)
 check((not r1.get("ok")) and "не число" in (r1.get("error") or ""),
@@ -150,6 +163,9 @@ if tk:
     check(code == 400, "POST с битым значением → 400", "code=%s" % code)
     check(any(e["type"] == "special" for e in jcall("/api/plm/settings")[1].get("entries", [])),
           "GET через витрину: special-ключи в реестре")
+    code, j2 = jcall("/api/plm/settings")
+    check(all(e.get("effective_value") is not None for e in j2.get("entries", []) if e.get("type") == "special"),
+          "V250: GET через витрину: effective_value у special-полей")
 
 print("\nИТОГ: " + ("ОК — вкладка «Настройки» и API готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
 sys.exit(0 if not fails else 1)
