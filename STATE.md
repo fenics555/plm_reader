@@ -2,7 +2,22 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
-> **Обновлено:** 16.12.2026 13:15 · **V247** — 3D-пласт: `mesh_blobs` + `mesh_codec.py` + `mesh_builder.py` + WebGL-вьювер
+> **Обновлено:** 16.12.2026 14:05 · **V248** — бейдж статуса регенерации (`reg_status\0` + 1 байт)
+> · канон `clean` / `dirty` / `archive_797` (ключа нет = архив `PART 797`, §0з `SKILL_creo_raw_reader.md`);
+>   колонка `health.regen_state` (схема 12, миграция — только ALTER + индекс `ix_health_state`);
+> · сканер пишет только свою таблицу `health`; пустой статус дочитывается при запросе карточки/аудита
+>   (`plm_scanner.ensure_regen_status`; на ro-соединении запись идёт через нормальный connect);
+> · JSON: `regen_state` + `regen_label` в карточке `/api/plm/query`, фильтр `?regen=dirty` в
+>   `/api/plm/audit/duplicates` (Аудит КД); UI `/plm/` — цветной бейдж у имени файла
+>   (Регенерирована / Требует регенерации / Архив 797) и чекбокс фильтра;
+> · приёмка: `tests\test_regen_badge_v248.py` — 14/14, сводный прогон 53/53, smoke 8/8,
+>   `bridge_check` EXIT 0, `checks` 21/21, `make_version_json --verify` — 57 файлов (schema 12);
+> · `Z:` (право владельца — только `000 ПРОИЗВОДСТВЕННЫЕ_НАСТРОЙКИ_V2`): ФАКТ — ни одного `<Relation>`,
+>   формулы живут в `Value` выражений; добавлено 7 новых пресетов HSS/Р6М5 (сверла P/M/N/K:
+>   Vc 28/14/60/22, M — `PECK_DEPTH=2`; фрезы P/M/N: Vc 32/18/75, `STEP_OVER = CUTTER_DIAM*0.65`,
+>   `RAMP_FEED = FLOOR(CUT_FEED*0.6)`); парсер `xml.etree` — 188 файлов, 0 ошибок.
+
+> **V247** — 3D-пласт: `mesh_blobs` + `mesh_codec.py` + `mesh_builder.py` + WebGL-вьювер
 > · `build_url()` (`plm_launcher.py`) открывает витрину `http://127.0.0.1:8765/plm/` (корень даёт 404);
 >   контрольные точки теста `test_start_launcher_v243.py` пересчитаны (13/13 OK);
 > · кодек `.s3d`: int16 bbox-квантование + zlib-9, точность <0.01 мм при габарите <1310 мм,

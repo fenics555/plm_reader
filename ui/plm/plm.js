@@ -52,6 +52,7 @@
       hide_fasteners: $('f-hide_fasteners').checked ? 1 : 0,
       hide_singles: $('f-hide_singles').checked ? 1 : 0,
       hide_duplicates: $('f-hide_duplicates').checked ? 1 : 0,
+      regen: $('f-regen') && $('f-regen').checked ? 'dirty' : '',
       channels: channels().join(','),
       kinds: kinds().join(','),
       statuses: Array.prototype.slice.call(document.querySelectorAll('.st:checked')).map(function (x) { return x.value; }).join(',')
@@ -84,12 +85,21 @@
     imgs.forEach(function (i) { io.observe(i); });
   }
 
+  // 🔴 V248: бейдж статуса регенерации (канон БД — clean / dirty / archive_797)
+  var REGEN_LABELS = { clean: 'Регенерирована', dirty: 'Требует регенерации', archive_797: 'Архив 797' };
+  var REGEN_CLASS = { clean: 'clean', dirty: 'dirty', archive_797: 'archive' };
+  function regenBadge(i) {
+    var s = (i && i.regen_state) || '';
+    return '<span class="badge regen ' + (REGEN_CLASS[s] || '') + '">' +
+      esc(REGEN_LABELS[s] || '—') + '</span>';
+  }
+
   function cardItem(i) {
     var m = i.model || '';
     return '<div class="tcard" data-model="' + esc(m) + '">' +
       '<div class="thumb">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью ' + esc(m) + '">' : '<span>превью нет</span>') + '</div>' +
       '<div class="des">' + esc(i.designation || m) + '</div>' +
-      '<div class="nm" title="' + esc(i.name) + '">' + esc(i.name || m) + '</div>' +
+      '<div class="nm" title="' + esc(i.name) + '">' + esc(i.name || m) + ' ' + regenBadge(i) + '</div>' +
       '<div class="meta"><span class="badge">' + esc(i.kind || '—') + '</span>' +
       '<span class="badge">детей ' + (i.n_down || 0) + '</span>' +
       (i.rev ? '<span class="badge">рев ' + esc(i.rev) + '</span>' : '') +
@@ -124,7 +134,7 @@
   function renderCard(i) {
     var c = $('card'); c.classList.remove('empty');
     var m = i.model || '';
-    c.innerHTML = '<h2>' + esc(i.designation || m) + '</h2>' +
+    c.innerHTML = '<h2>' + esc(i.designation || m) + ' ' + regenBadge(i) + '</h2>' +
       '<div class="sub mono">' + esc(m) + '</div>' +
       '<div class="preview" id="card-preview">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью">' : 'превью нет') + '</div>' +
       '<div class="viewer3d hidden" id="c-3d"><canvas id="c-3d-canvas" width="360" height="240"></canvas>' +
@@ -159,6 +169,7 @@
         '<dt>Материал</dt><dd>' + esc(i.material || '—') + '</dd>' +
         '<dt>Объём</dt><dd>' + esc(i.volume || 0) + '</dd>' +
         '<dt>Чертёж</dt><dd>' + (i.has_drawing ? esc(i.sheet_size || 'есть') : 'нет') + '</dd>' +
+        '<dt>Регенерация</dt><dd>' + regenBadge(i) + '</dd>' +
         '<dt>Папка</dt><dd class="mono" style="font-size:11px;word-break:break-all">' + esc(i.folder || i.path || '—') + '</dd></dl>' +
         '<div class="rel"><div class="relbox"><b>' + (i.n_down || 0) + '</b><span>детей вниз</span></div>' +
         '<div class="relbox"><b>' + (i.n_up || 0) + '</b><span>родителей вверх</span></div></div>';
@@ -982,6 +993,7 @@
     if (f.hide_fasteners !== undefined) $('f-hide_fasteners').checked = !!+f.hide_fasteners || f.hide_fasteners === true;
     if (f.hide_singles !== undefined) $('f-hide_singles').checked = !!+f.hide_singles || f.hide_singles === true;
     if (f.hide_duplicates !== undefined) $('f-hide_duplicates').checked = !!+f.hide_duplicates || f.hide_duplicates === true;
+    if ($('f-regen')) $('f-regen').checked = (f.regen === 'dirty' || f.regen === 1 || f.regen === '1');
     if (f.depth) { $('f-depth').value = f.depth; updateDepth(); }
     if (f.sort) $('f-sort').value = f.sort;
     var ch = String(f.channels || '').split(',');
@@ -1007,29 +1019,50 @@
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function loadAudit() {
-    api('/api/plm/audit/duplicates?limit=50').then(function (d) {
+    var q = { limit: 50 };
+    if (S.filters && S.filters.regen) q.regen = 'dirty';
+    api('/api/plm/audit/duplicates?' + qs(q)).then(function (d) {
       var c1 = d.class1 || {}, c2 = d.class2 || {};
+      var bar = '<div class="btnrow" style="margin:0 0 8px">' +
+        '<label><input type="checkbox" id="audit-regen" ' + (S.filters && S.filters.regen ? 'checked' : '') +
+        '> фильтр: только «Требует регенерации»</label>' +
+        '<span class="hint">' + (d.lazy_filled ? ('дочитано файлов: ' + d.lazy_filled) : 'бейджи из `health`') +
+        '</span></div>';
+      function bcell(s) {
+        return '<span class="badge regen ' + (REGEN_CLASS[s] || '') + '">' + esc(REGEN_LABELS[s] || '—') + '</span>';
+      }
       var r1 = (c1.rows || []).map(function (r) {
         var m = r.entries && r.entries[0] ? r.entries[0][0] : '';
+        var reg = (r.entries || []).map(function (e) { return bcell(e[5] || ''); }).join(' ');
         return '<tr data-model="' + esc(m) + '"><td>' + esc(r.designation) +
           '</td><td>' + r.paths + '</td><td>' + r.geometries + '</td><td>' + r.masses +
-          '</td><td class="mono">' + esc((r.entries[0] || []).slice(1).join(' · ')) + '</td></tr>';
+          '</td><td>' + reg + '</td><td class="mono">' +
+          esc((r.entries[0] || []).slice(1, 5).join(' · ')) + '</td></tr>';
       }).join('');
       var r2 = (c2.rows || []).map(function (r) {
+        var reg = (r.sample || []).map(function (s) { return bcell(s[2] || ''); }).join(' ');
         return '<tr data-model="' + esc(r.model || '') + '"><td class="mono">' + esc(r.signature) +
           '</td><td>' + r.designations + '</td><td>' + r.models + '</td><td>' +
           (r.strict ? 'строгая' : 'суффиксы') + '</td><td>' + (r.standard ? 'стандарт' : 'изделие') +
-          '</td><td>' + esc((r.sample || []).map(function (s) { return s[0] + ' [' + s[1] + ']'; }).join(', ')) + '</td></tr>';
+          '</td><td>' + reg + '</td><td>' + esc((r.sample || []).map(function (s) {
+            return s[0] + ' [' + s[1] + ']';
+          }).join(', ')) + '</td></tr>';
       }).join('');
-      $('audit-out').innerHTML = '<h3>Класс 1 · одно обозначение — разная геометрия/масса (групп: ' +
+      $('audit-out').innerHTML = bar +
+        '<h3>Класс 1 · одно обозначение — разная геометрия/масса (групп: ' +
         (c1.groups || 0) + ')</h3><div class="tablewrap"><table><thead><tr><th>Обозначение</th><th>Путей</th>' +
-        '<th>Геометрий</th><th>Масс</th><th>Пример пути (V·A·M)</th></tr></thead><tbody>' +
-        (r1 || '<tr><td colspan="5" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>' +
+        '<th>Геометрий</th><th>Масс</th><th>Регенерация</th><th>Пример пути (V·A·M)</th></tr></thead><tbody>' +
+        (r1 || '<tr><td colspan="6" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>' +
         '<h3>Класс 2 · разные обозначения — геометрические близнецы (групп: ' + (c2.groups || 0) +
         ' · строгих: ' + (c2.strict_groups || 0) + ' · стандартных: ' + (c2.standard_groups || 0) +
         ')</h3><div class="tablewrap"><table><thead><tr><th>Отпечаток (V|A|M)</th><th>Обозн.</th><th>Моделей</th>' +
-        '<th>Строгость</th><th>Тип</th><th>Примеры</th></tr></thead><tbody>' +
-        (r2 || '<tr><td colspan="6" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>';
+        '<th>Строгость</th><th>Тип</th><th>Регенерация</th><th>Примеры</th></tr></thead><tbody>' +
+        (r2 || '<tr><td colspan="7" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>';
+      var chk = $('audit-regen');
+      if (chk) chk.onchange = function () {
+        S.filters.regen = chk.checked ? 'dirty' : '';
+        loadAudit();
+      };
       document.querySelectorAll('#audit-out tr[data-model]').forEach(function (tr) {
         tr.classList.add('clickrow');
         tr.addEventListener('click', function () { select(tr.dataset.model); });
@@ -1112,6 +1145,7 @@
   function resetFilters() {
     setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
     $('f-hide_duplicates').checked = false;
+    if ($('f-regen')) $('f-regen').checked = false;
     setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
     document.querySelectorAll('.kd').forEach(function (c) { c.checked = true; });
     $('f-depth').value = 3; updateDepth(); setMode(S.mode === 'admin' ? 'tops' : S.mode); loadFacets();

@@ -1806,6 +1806,8 @@ def ensure_regen_status(path, model, con=None, db=None):
             raw = read_file(path)
         except Exception:
             return state
+        if raw is None:                          # файл недоступен (шара offline) — не дочитываем
+            return state
         byte = _regstate_key(raw)
         state = regen_state(byte)
         if byte is not None:

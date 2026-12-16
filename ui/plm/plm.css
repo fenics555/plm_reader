@@ -58,6 +58,10 @@ body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.35 "Segoe UI",Ari
 .badge.ok{border-color:#1f5b31;color:var(--ok)}
 .badge.warn{border-color:#664d14;color:var(--warn)}
 .badge.err{border-color:#6b1f1f;color:var(--err)}
+/* 🔴 V248: бейдж статуса регенерации (clean / dirty / archive_797) — цветной, у имени файла */
+.badge.clean{border-color:#1f5b31;color:#35b06a}
+.badge.dirty{border-color:#7a2222;color:#e05656}
+.badge.archive{border-color:#5c5118;color:#c9b23f}
 .tree{font-size:13px}
 .tnode{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:7px;cursor:pointer;border:1px solid transparent}
 .tnode:hover{background:var(--bg2)}

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLM Navigator — PLM Reader V247</title>
+<title>PLM Navigator — PLM Reader V248</title>
 <link rel="stylesheet" href="/plm/plm.css?v=1">
 </head>
 <body>
 <header id="topbar">
-  <div class="brand"><span class="logo">◈</span> PLM NAVIGATOR <span class="ver">V247</span></div>
+  <div class="brand"><span class="logo">◈</span> PLM NAVIGATOR <span class="ver">V248</span></div>
   <div class="search-wrap">
     <input id="search" type="search" placeholder="Поиск: обозначение, наименование, материал, путь…" autocomplete="off">
     <div id="search-hint" class="hint"></div>
@@ -53,6 +53,11 @@
       <label><input type="checkbox" id="f-hide_fasteners"> крепёж DIN/ISO/ГОСТ</label>
       <label><input type="checkbox" id="f-hide_singles"> одиночки (n_up/n_down=0)</label>
       <label><input type="checkbox" id="f-hide_duplicates"> дубли</label>
+    </section>
+    <section>
+      <h4>Регенерация (V248)</h4>
+      <label><input type="checkbox" id="f-regen"> только «Требует регенерации»</label>
+      <div class="hint" id="regen-hint">бейдж у имени файла: Регенерирована / Требует регенерации / Архив 797</div>
     </section>
     <section>
       <h4>Каналы связей</h4>

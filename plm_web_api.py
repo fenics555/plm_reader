@@ -185,7 +185,7 @@ def _node_card(con, model):
     # если для открытой карточки он пуст — дочитываем файл сканером (`ensure_regen_status`).
     import plm_scanner as _sc
     pth = g.get("path") or s.get("path") or ""
-    regen = _sc.ensure_regen_status(pth, canon, con) if pth else ""
+    regen = _sc.ensure_regen_status(pth, canon, con, str(LOCAL_DB)) if pth else ""
     return {
         "model": model,
         "kind": g.get("kind") or "",
@@ -793,7 +793,7 @@ def html_card(model):
             "<p>Модель: <b>%s</b> · ревизия %s · материал %s · тип %s</p>"
             "<h2>Состав</h2><table><tr><th>Ребёнок</th><th>Кол-во</th></tr>%s</table>") % (
         html.escape(model), html.escape(card.get("designation") or model), html.escape(card.get("name") or ""),
-        html.escape(card.get("regen_state") or ""), badge,
+        cls, badge,
         html.escape(model), html.escape(card.get("rev") or "—"), html.escape(card.get("material") or "—"),
         html.escape(card.get("kind") or "—"), tr)
     return body.encode("utf-8")

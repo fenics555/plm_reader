@@ -41,8 +41,8 @@ try:
         fails.append("нет таблицы plm_analog_sig_terms после connect()")
     if not any(n.startswith("ix_analog_sig_terms") for n in ix):
         fails.append("нет индекса ix_analog_sig_terms_kind_term")
-    if DB.SCHEMA_VERSION != 11:               # V247: +mesh_blobs (V240: geo_sig/topo_sig/gt_hash)
-        fails.append("SCHEMA_VERSION=%s, ждали 11" % DB.SCHEMA_VERSION)
+    if DB.SCHEMA_VERSION != 12:               # V248: +health.regen_state (V247: +mesh_blobs)
+        fails.append("SCHEMA_VERSION=%s, ждали 12" % DB.SCHEMA_VERSION)
 
     cur = con.cursor()
     for m, feat, dim in (("AAA", "EXTRUDE", 10.0), ("BBB", "EXTRUDE", 10.0)):

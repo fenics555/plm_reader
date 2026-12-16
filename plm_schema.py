@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS folders (path TEXT PRIMARY KEY, parent TEXT, depth IN
 -- (`clean` / `dirty` / `archive_797`), §0з SKILL_creo_raw_reader.md. Пишет только СКАНЕР.
 CREATE TABLE IF NOT EXISTS health (path TEXT PRIMARY KEY, model TEXT, regen TEXT,
   reg_status TEXT, inactive INTEGER, geom_rev TEXT, regen_state TEXT);
+CREATE INDEX IF NOT EXISTS ix_health_state ON health(regen_state);
 -- 🔴 V141 (30.10.2026, слово владельца): «каждый параметр — в своей ячейке». Нормализация по СУЩНОСТЯМ.
 -- Причина: `params` (1 135 928 строк) — «солянка»: обозначение, масса, единицы, материал в одной куче.
 -- Теперь: внутренние PRO_MP_* → mass_props; размеры → dimensions; дерево → features;

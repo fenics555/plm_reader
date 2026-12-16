@@ -34,14 +34,14 @@ try:
     con.row_factory = sqlite3.Row
     v0, v1 = DB.migrate(db, quiet=True)          # свежая база: колонки V9/V10 даёт миграция
     print("миграция:", v0, "->", v1)
-    if v1 != 11:
-        fails.append("миграция доведена до %s, ждали 11" % v1)
+    if v1 != 12:                                                     # V248: +health.regen_state
+        fails.append("миграция доведена до %s, ждали 12" % v1)
     cols = [r[1] for r in con.execute("PRAGMA table_info(plm_analog_sig)")]
     for c in ("geo_sig", "topo_sig", "gt_hash"):
         if c not in cols:
             fails.append("нет колонки %s после миграции V10" % c)
-    if DB.SCHEMA_VERSION != 11:
-        fails.append("SCHEMA_VERSION=%s, ждали 11" % DB.SCHEMA_VERSION)
+    if DB.SCHEMA_VERSION != 12:                 # V248: +health.regen_state
+        fails.append("SCHEMA_VERSION=%s, ждали 12" % DB.SCHEMA_VERSION)
     ix = [r[0] for r in con.execute(
         "SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL")]
     if "ix_analog_sig_gt" not in ix:
