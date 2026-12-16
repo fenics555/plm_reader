@@ -146,16 +146,22 @@ def read_creo_num(buf: bytes, pos: int):
         F = ((b1 & 0x0F) << 8) | b2
         val = (2.0 ** (E + 1)) * (1.0 + F / 4096.0)
         return 3, (-val if tag == 0x48 else val)
-    # 16.12.2026: тот же 8-байтовый формат у тегов 0x1E(+)/0x37(-) — правило знака:
-    # negative = positive + 0x19 (0x2F→0x48, 0x2D→0x46, 0x1E→0x37, 0x19→0x32).
-    # Подтверждено: radius1 = 1e 04 79 c2 51 42 9e c6 -> 2.559452662; 37 04... -> -2.559452662.
-    if tag in (0x2D, 0x46, 0x1E, 0x37) and pos + 8 <= len(buf):
-        b1, b2 = buf[pos + 1], buf[pos + 2]
-        E = (b1 >> 4) & 0x0F
-        F_hi = ((b1 & 0x0F) << 8) | b2
-        F_lo = int.from_bytes(buf[pos + 3:pos + 8], "big")
-        val = (2.0 ** (E + 1)) * (1.0 + (F_hi + F_lo / float(1 << 40)) / 4096.0)
-        return 8, (-val if tag in (0x46, 0x37) else val)
+    # 16.12.2026 (формула Google, ДОКАЗАНА на байтах): 8-байтовые теги — замена
+    # старшего байта IEEE-754 double: top = 0x3C + (pos_tag - 0x19)//5; negative = pos + 0x19 (+0x80).
+    # 0x19 -> top 0x3C (2^-53); 0x1E -> 0x3D; 0x23 -> 0x3E; 0x28 -> 0x3F; 0x2D -> 0x40.
+    # Приёмка: 0x2D volume = 6998.9078515768269 (J-Link 6998.9078515768270);
+    # 0x19 aa79... = +1.83697e-16; 0x32 = -1.83697e-16 (cos(3*pi/2)).
+    if tag in (0x19, 0x1E, 0x23, 0x28, 0x2D, 0x32, 0x37, 0x3C, 0x41, 0x46) and pos + 8 <= len(buf):
+        is_neg = tag >= 0x32
+        pt = tag - 0x19 if is_neg else tag
+        top = 0x3C + (pt - 0x19) // 5
+        if is_neg:
+            top |= 0x80
+        try:
+            val, = struct.unpack(">d", bytes([top]) + buf[pos + 1:pos + 8])
+        except Exception:
+            return 8, None
+        return 8, val
     return 1, None
 
 def outline_bbox_mm(raw: bytes):
