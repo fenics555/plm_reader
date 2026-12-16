@@ -2,7 +2,7 @@
  "version": "V250",
  "version_num": 250,
  "date": "16.12.2026",
- "notes": "V250 UI polish: ext_poll filter in river; river/flower embedded in shell 8765; SVG riverbeds; settings effective_value + bottom padding 120px",
+ "notes": "V250 UI polish: ext_poll filter in river; river/flower embedded in shell 8765; SVG riverbeds; settings effective_value + bottom padding 120px; STATE.md updated",
  "schema_version": 12,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -67,7 +67,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "a21a941e8a01c524b135849fee4a3487b436a04c1a726ab2582cc426979c42a3",
+  "STATE.md": "a0ef0b85ae3b56d46a258c33196e0791e590cb937a7979576cb0e87662081b55",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
