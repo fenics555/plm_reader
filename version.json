@@ -2,7 +2,7 @@
  "version": "V243",
  "version_num": 243,
  "date": "16.12.2026",
- "notes": "creo_read: i_points coords, srf_prim params, mass_value tag limit, toc len trim",
+ "notes": "creo_read: i_point_lines+srf_prims extractors",
  "schema_version": 10,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -26,7 +26,7 @@
   "plm_settings.py": "3b49194cb9ffab8da5755d3ac7135d069d3f6a484782a4be3a5b34cd0242a7c3",
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
-  "creo_read.py": "baaeb9b908e379798732208eb2bf4f921466cd186226077d0a815a280db8b4b1",
+  "creo_read.py": "cf8ab1ab084773be6bcc3f9eb3844f42f118c23e4f88d11940191128ac2d002f",
   "README.md": "627f49fa653b5775f1fda1ad2143501a19c485418cfc6c984b66543380581a45",
   "SHARE_copy.bat": "4eccb549a17251392337aeabbc3ef76233dfa3072beadff9d158cd6e932622ee",
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",

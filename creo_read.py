@@ -507,3 +507,45 @@ def mass_value(raw: bytes, key):
     if not (1e-12 < abs(v) < 1e12):
         return None
     return v
+
+def i_point_lines(raw: bytes):
+    """Полилинии сплайнов без Creo: `i_points`/`i_pnts` -> [[(x,y,z),...], ...] (мм).
+
+    16.12.2026: заголовок f9 XX YY 03 (count НЕ расшифрован), но поток чисел
+    самоограничен следующим 0xE0-полем. z1.prt: 84 числа = 28 точек.
+    """
+    out = []
+    for key in (b"i_points\x00", b"i_pnts\x00"):
+        pos = 0
+        while True:
+            i = raw.find(key, pos)
+            if i < 0:
+                break
+            p = i + len(key)
+            if raw[p] == 0xF9:
+                p += 4
+            vals = []
+            while p < len(raw) and raw[p] != 0xE0:
+                n, v = read_creo_num(raw, p)
+                if v is None or n <= 0:
+                    break
+                vals.append(v)
+                p += n
+                if len(vals) > 100000:
+                    break
+            pts = [tuple(vals[k:k + 3]) for k in range(0, len(vals) - len(vals) % 3, 3)]
+            if pts:
+                out.append(pts)
+            pos = i + 1
+    return out
+
+def srf_prims(raw: bytes):
+    """Типы поверхностей из `srf_prim_ptr(<type>)`: [(type, radius_hex, height_hex)]."""
+    res = []
+    for m in re.finditer(rb"srf_prim_ptr\(([a-z0-9_]+)\)", raw):
+        t = m.group(1).decode("ascii", "ignore")
+        seg = raw[m.end():m.end() + 400]
+        r = re.search(rb"radius1?\x00(.{0,3})", seg, re.S)
+        h = re.search(rb"height\x00(.{0,3})", seg, re.S)
+        res.append((t, r.group(1).hex() if r else "", h.group(1).hex() if h else ""))
+    return res
