@@ -1737,6 +1737,14 @@ def write_item(con, path, boxes):
              hashlib.sha256(bts).hexdigest(),
              time.strftime("%Y-%m-%dT%H:%M:%S")))
 
+    # 🔴 V247: mesh_blobs — автономная 3D-ячейка (sidecar .wrl/.obj/.stl или байтовый набросок),
+    # свежесть по sha256/mtime источника; точный путь (CREO) — отдельный вызов из витрины.
+    try:
+        import mesh_builder as _MB
+        _MB.store_scan_mesh(con, path, m, commit=False)
+    except Exception as e:                        # noqa: BLE001
+        _failed.append("mesh_blobs: %s" % e)
+
     # 🔴 V225: пакетная запись — одна executemany на таблицу (commit не чаще, чем был)
     for _tb, (_sql, _rows) in buf.items():
         if _rows:

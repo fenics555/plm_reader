@@ -127,6 +127,10 @@
     c.innerHTML = '<h2>' + esc(i.designation || m) + '</h2>' +
       '<div class="sub mono">' + esc(m) + '</div>' +
       '<div class="preview" id="card-preview">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью">' : 'превью нет') + '</div>' +
+      '<div class="viewer3d hidden" id="c-3d"><canvas id="c-3d-canvas" width="360" height="240"></canvas>' +
+      '<div class="v3d-ctrl"><button class="mini" id="c-3d-fill">заливка</button>' +
+      '<button class="mini" id="c-3d-wire">сетка</button></div>' +
+      '<div class="v3d-hint" id="c-3d-hint"></div></div>' +
       '<div class="cardtabs" id="cardtabs">' +
       '<button data-ct="passport" class="active">Паспорт</button>' +
       '<button data-ct="variants">Исполнения</button>' +
@@ -142,6 +146,9 @@
       '<option value="canonical_json">Canonical JSON</option><option value="canonical_xml">Canonical XML</option>' +
       '<option value="canonical_csv">BOM CSV</option><option value="3dxml">3DXML</option></select>' +
       '<button class="btn" id="c-export">Экспорт пакета</button>' +
+      '<button class="btn" id="c-3d-btn">Покрутить в 3D</button>' +
+      '<button class="btn" id="c-s3d">Выгрузить .s3d</button>' +
+      '<button class="btn" id="c-widget">Виджет для сайта</button>' +
       '<button class="btn" id="c-chat">В чат Агенту</button></div>';
     observePreviews(c);
     function passport() {
@@ -222,6 +229,38 @@
         }).catch(function (e) { toast('docx: ' + e.message); });
     };
     $('c-export').onclick = function () { downloadPackage(m, $('c-export-fmt').value); };
+    var v3d = null, wireMode = false;
+    $('c-3d-btn').onclick = function () {
+      var v = $('c-3d'); v.classList.remove('hidden');
+      api('/api/plm/mesh/' + encodeURIComponent(m)).then(function (d) {
+        if (!d.ok) { $('c-3d-hint').textContent = d.error || '3D-ячейки нет'; return; }
+        v3d = window.MESH3D.render($('c-3d-canvas'), d, { wire: wireMode });
+        $('c-3d-hint').textContent = 'источник: ' + (d.source || '—') + ' · вершин ' + (d.verts ? d.verts.length : 0) +
+          ' · граней ' + (d.faces ? d.faces.length : 0) + ' · ' + (d.size || 0) + ' Б';
+      }).catch(function (e) { $('c-3d-hint').textContent = '3D: ' + e.message; });
+    };
+    $('c-3d-fill').onclick = function () { wireMode = false; if (v3d) v3d.setWire(false); };
+    $('c-3d-wire').onclick = function () { wireMode = true; if (v3d) v3d.setWire(true); };
+    $('c-s3d').onclick = function () {
+      fetch('/api/plm/mesh/' + encodeURIComponent(m) + '/raw', { headers: { 'X-Token': TK } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(function (b) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+          a.download = (m || 'model') + '.s3d'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+          toast('.s3d выгружен');
+        }).catch(function (e) { toast('s3d: ' + e.message); });
+    };
+    $('c-widget').onclick = function () {
+      fetch('/api/plm/mesh/' + encodeURIComponent(m) + '/widget', { headers: { 'X-Token': TK } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function (t) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/html' }));
+          a.download = (m || 'model') + '_widget.html'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+          toast('самодостаточный HTML-виджет сохранён — вставляется в карточку товара WordPress');
+        }).catch(function (e) { toast('widget: ' + e.message); });
+    };
     $('c-chat').onclick = function () {
       var ctx = { type: 'plm', model: m, designation: i.designation || '', name: i.name || '',
         rev: i.rev || '', material: i.material || '', kind: i.kind || '', n_down: i.n_down || 0,

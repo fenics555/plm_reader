@@ -31,8 +31,8 @@ print("нет в DDL :", missing)
 print("лишние    :", extra)
 if missing or extra:
     fails.append("паритет таблиц: missing=%s extra=%s" % (missing, extra))
-if len(ddl_tables) != 35:                     # V235: +plm_analog_sig +plm_analog_sig_terms
-    fails.append("в DDL %d таблиц, ждали 35" % len(ddl_tables))
+if len(ddl_tables) != 36:                     # V247: +mesh_blobs (V235: plm_analog_sig*)
+    fails.append("в DDL %d таблиц, ждали 36" % len(ddl_tables))
 
 # ── свежая база ТОЛЬКО через connect() ──────────────────────────────────────────
 tmp = tempfile.mkdtemp(prefix="v209_schema_")
@@ -59,6 +59,6 @@ if len(ix) < 20:
 shutil.rmtree(tmp, ignore_errors=True)
 
 print("")
-print("ИТОГ: " + ("ОК — схема 35/35 и индексы на месте" if not fails
+print("ИТОГ: " + ("ОК — схема 36/36 и индексы на месте" if not fails
                   else "ПРОВАЛЫ: " + "; ".join(fails)))
 sys.exit(1 if fails else 0)

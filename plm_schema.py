@@ -194,6 +194,14 @@ CREATE INDEX IF NOT EXISTS ix_media_path ON media(path);
 -- B-дерева; частичный индекс — счётчик превью читает индекс, а не страницы BLOB.
 CREATE INDEX IF NOT EXISTS ix_media_model_ts ON media(model, ts DESC);
 CREATE INDEX IF NOT EXISTS ix_media_hasblob  ON media(id) WHERE preview_blob IS NOT NULL;
+-- V247: `mesh_blobs` — ультра-сжатые 3D-ячейки (.s3d, кодек `mesh_codec.py`) рядом с `media`:
+-- одна строка на деталь по `path`; свежесть исходника — `src_sha`/`src_mtime`.
+CREATE TABLE IF NOT EXISTS mesh_blobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT, blob BLOB,
+  source TEXT, n_verts INTEGER, n_faces INTEGER, n_lines INTEGER, size INTEGER,
+  src_sha TEXT, src_mtime REAL, ts TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_mesh_path ON mesh_blobs(path);
+CREATE INDEX IF NOT EXISTS ix_mesh_model_ts ON mesh_blobs(model, ts DESC);
 -- P1 (09.12.2026): полнотекстовый поиск по паспортам; FTS5 с отдельным содержимым.
 CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5(
   model, designation, name, material, path, params, tokenize='unicode61');

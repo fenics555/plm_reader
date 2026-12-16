@@ -67,7 +67,7 @@ import plm_logger as _LOG   # V242: сквозной журнал по подс�
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 10         # ← версия схемы, которую ждёт ЭТОТ код (V240: geo_sig/topo_sig/gt_hash)
+SCHEMA_VERSION = 11         # ← версия схемы, которую ждёт ЭТОТ код (V240: geo_sig/topo_sig/gt_hash)
                             # V235 (13.12.2026): 7 → 8 — `_mig_7_to_8`: кэш структурных подписей
                             # аналогов `plm_analog_sig` + перевёрнутый индекс `plm_analog_sig_terms`.
                             # Миграция создаёт ТОЛЬКО таблицы/индексы; заполнение — воркер
@@ -129,6 +129,8 @@ SCHEMA = {
     "arch_dim_ch":    ["arch_date", "model", "dim", "old_val", "new_val", "kind"],
     # 🔴 V225: `media` — превью CAD в БД; ключ `path` общий с `snapshots`, каскад при удалении.
     "media":          ["id", "path", "model", "preview_blob", "preview_fmt", "size", "sha", "ts"],
+    "mesh_blobs":     ["id", "path", "model", "blob", "source", "n_verts", "n_faces", "n_lines",
+                       "size", "src_sha", "src_mtime", "ts"],
     "occurrences":    ["parent", "child", "instance_path", "refset", "load_state", "qty", "transform", "source"],
     # 🔴 V235: кэш структурных подписей аналогов (Контур 1) — пишет analog_index_worker.
     # 🔴 V237 (A2): sim_geo/sim_hash — гео-топо отпечаток (blended), пишет geo_similarity_worker.
@@ -621,6 +623,27 @@ def _mig_9_to_10(con):
     con.commit()
 
 
+def _mig_10_to_11(con):
+    """V10 → V11 (V247, 16.12.2026): `mesh_blobs` — ультра-сжатые 3D-ячейки рядом с `media`
+    (int16 bbox-квантование + zlib-9, `mesh_codec.py`). Только CREATE, идемпотентно.
+    """
+    cur = con.cursor()
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS mesh_blobs ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT, blob BLOB, "
+        "source TEXT, n_verts INTEGER, n_faces INTEGER, n_lines INTEGER, size INTEGER, "
+        "src_sha TEXT, src_mtime REAL, ts TEXT)")
+    for sql in (
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_mesh_path ON mesh_blobs(path)",
+        "CREATE INDEX IF NOT EXISTS ix_mesh_model_ts ON mesh_blobs(model, ts DESC)",
+    ):
+        try:
+            cur.execute(sql)
+        except sqlite3.Error:
+            pass
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
@@ -632,6 +655,7 @@ MIGRATIONS = [
     (7, _mig_7_to_8),           # 7 → 8   V235: plm_analog_sig + plm_analog_sig_terms
     (8, _mig_8_to_9),           # 8 → 9   V237 (A2): sim_geo + sim_hash (blended-формула)
     (9, _mig_9_to_10),          # 9 → 10  V240 (Этап 1): geo_sig + topo_sig + gt_hash
+    (10, _mig_10_to_11),        # 10 → 11 V247: `mesh_blobs` — ультра-сжатые 3D-ячейки (.s3d)
 ]
 
 

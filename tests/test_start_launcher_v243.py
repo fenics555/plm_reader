@@ -100,10 +100,11 @@ check("7. токен берётся из ответа POST /login", L.login_toke
       "подменённый ответ")
 L.urllib.request.urlopen = orig_urlopen
 
-url = L.build_url("T/OK+1", 8767)
-check("8. URL витрины с автоподстановкой токена",
-      url == "http://127.0.0.1:8767/?token=T%2FOK%2B1", url)
-check("9. без токена — чистый URL", L.build_url("", 8767) == "http://127.0.0.1:8767/", url)
+url = L.build_url("T/OK+1", 8765)
+check("8. URL витрины `/plm/` с автоподстановкой токена",
+      url == "http://127.0.0.1:8765/plm/?token=T%2FOK%2B1", url)
+check("9. без токена — чистый URL витрины `/plm/`",
+      L.build_url("", 8765) == "http://127.0.0.1:8765/plm/", url)
 
 bat = open(BAT, encoding="utf-8").read()
 check("10. bat — ASCII и без окна", all(ord(c) < 128 for c in bat) and "pythonw" in bat, BAT)

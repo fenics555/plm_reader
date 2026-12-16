@@ -87,16 +87,16 @@ def ensure(ports, wait=WAIT_SEC):
     return missing, [int(p) for p in ports if port_live(p)]
 
 
-def build_url(token="", port=PREVIEW_PORT):
-    """URL витрины с автоподстановкой токена (UI читает `?token=` в localStorage)."""
-    url = "http://127.0.0.1:%d/" % int(port)
+def build_url(token="", port=PANEL_PORT):
+    """URL витрины `/plm/` с автоподстановкой токена (корень `/` отвечает 404)."""
+    url = "http://127.0.0.1:%d/plm/" % int(port)
     return url + ("?token=" + urllib.parse.quote(token, safe="") if token else "")
 
 
 def run(ports=(PREVIEW_PORT, PANEL_PORT), open_browser=True, wait=WAIT_SEC):
     missing, live = ensure(list(ports), wait)
     tk = login_token(PANEL_PORT if PANEL_PORT in live else ports[0])
-    url = build_url(tk, PREVIEW_PORT if PREVIEW_PORT in live else ports[0])
+    url = build_url(tk, PANEL_PORT if PANEL_PORT in live else ports[0])
     status = {"missing": missing, "live": live, "token": bool(tk), "url": url}
     if open_browser and live:
         try:

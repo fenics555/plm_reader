@@ -1843,6 +1843,76 @@ def workers_status():
     return out
 
 
+def mesh_row(model):
+    """Строка `mesh_blobs` по изделию (последняя по ts)."""
+    model = _canon_model(_safe_model(model))
+    con = _con()
+    try:
+        return con.execute("SELECT * FROM mesh_blobs WHERE model=? ORDER BY ts DESC LIMIT 1",
+                           (model,)).fetchone()
+    finally:
+        con.close()
+
+
+def mesh_json(model):
+    import mesh_codec
+    row = mesh_row(model)
+    if not row:
+        return {"ok": False, "error": "3D-ячейки нет: нет sidecar или наброска — нужен построитель"}
+    d = mesh_codec.decode(bytes(row["blob"]))
+    return {"ok": True, "model": row["model"], "path": row["path"], "source": row["source"],
+            "bbox": {"min": list(d["bbox"][0]), "max": list(d["bbox"][1])},
+            "verts": [list(v) for v in d["verts"]],
+            "faces": [list(f) for f in d["faces"]],
+            "lines": [list(l) for l in d["lines"]],
+            "size": row["size"]}
+
+
+def mesh_build(model):
+    import mesh_codec
+    import mesh_builder as MB
+    model = _canon_model(_safe_model(model))
+    con = _con()
+    try:
+        row = con.execute("SELECT path FROM snapshots WHERE model=? LIMIT 1", (model,)).fetchone()
+    finally:
+        con.close()
+    if not row:
+        return {"ok": False, "error": "изделие не найдено в базе"}
+    mesh = MB.build(row["path"], precise=True)
+    if not mesh:
+        return {"ok": False, "error": "CREO не отвечает или экспорт vrml не дал mesh (Creo должен быть запущен)",
+                "path": row["path"]}
+    con2 = sqlite3.connect(str(LOCAL_DB))
+    con2.row_factory = sqlite3.Row
+    try:
+        r = MB.store(con2, row["path"], model, mesh)
+    finally:
+        con2.close()
+    return {"ok": True, "model": model, "source": mesh["source"],
+            "verts": len(mesh["verts"]), "faces": len(mesh.get("faces") or []),
+            "size": len(mesh_codec.encode(mesh["verts"], mesh.get("faces"), mesh.get("lines")))}
+
+
+def widget_html(model):
+    """Самодостаточный HTML-виджет для карточки товара WordPress (данные + мини-рендерер)."""
+    data = mesh_json(model)
+    if not data.get("ok"):
+        return "<!-- " + str(data.get("error")) + " -->"
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "plm", "widget3d.js")
+    js = open(p, encoding="utf-8").read() if os.path.isfile(p) else ""
+    payload = json.dumps({"model": data["model"], "bbox": data["bbox"], "verts": data["verts"],
+                          "faces": data["faces"], "lines": data["lines"]}, separators=(",", ":"))
+    return ('<div class="plm3d-widget">\n'
+            '<canvas id="plm3d-c" width="320" height="240" '
+            'style="background:#0a0e13;border:1px solid #263041;border-radius:10px;max-width:100%"></canvas>\n'
+            '<div style="font:11px sans-serif;color:#8b98a9">3D-виджет · PLM Reader V247 · '
+            '<span id="plm3d-info"></span></div>\n</div>\n<script>\n' + js + '\nvar DATA = ' + payload + ';\n'
+            'var c = document.getElementById("plm3d-c");\nwindow.MESH3D.render(c, DATA);\n'
+            'document.getElementById("plm3d-info").textContent = DATA.verts.length + " вершин, " + '
+            'DATA.faces.length + " граней, " + DATA.model;\n</script>')
+
+
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
@@ -1892,6 +1962,19 @@ def handle_get(handler, p, qs):
                 return auth.json_response(handler, {"ok": False, "error": "превью нет"}, 404)
             ctype = "image/jpeg" if fmt == "jpg" else "image/png"
             return _send_bytes(handler, b, ctype)
+        if p.startswith("/api/plm/mesh/"):
+            # V247: 3D-ячейка mesh_blobs — JSON для вьювера, /raw — .s3d, /widget — виджет WP
+            sub = p[len("/api/plm/mesh/"):]
+            model = sub.split("/")[0]
+            if sub.endswith("/raw"):
+                row = mesh_row(model)
+                if not row:
+                    return auth.json_response(handler, {"ok": False, "error": "3D-ячейки нет"}, 404)
+                return _send_bytes(handler, bytes(row["blob"]), "application/octet-stream",
+                                   (row["model"] or "model") + ".s3d")
+            if sub.endswith("/widget"):
+                return _send_bytes(handler, widget_html(model).encode("utf-8"), "text/html; charset=utf-8")
+            return auth.json_response(handler, mesh_json(model))
         if p == "/api/plm/bom/consolidated":
             model = (qs.get("model") or [""])[0]
             depth = int((qs.get("depth") or ["8"])[0] or 8)
@@ -2042,6 +2125,8 @@ def handle_post(handler, p, body):
         return auth.json_response(handler, process_status())
     if p == "/api/plm/process/stop":
         return auth.json_response(handler, process_stop())
+    if p == "/api/plm/mesh/build":
+        return auth.json_response(handler, mesh_build(data.get("model")))
     if p == "/api/plm/analog/index/start":
         return auth.json_response(handler, index_start(data.get("batch") or 400, bool(data.get("rebuild"))))
     if p == "/api/plm/analog/index/stop":
