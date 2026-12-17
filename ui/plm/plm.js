@@ -7,6 +7,21 @@
   var $ = function (id) { return document.getElementById(id); };
   var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
 
+  // Единый дом цветов и штрихов: отсюда берут и легенда, и рёбра (фактические
+  // имена каналов и статусов — из фильтра UI и _edge_rows API).
+  var CHANNEL_COLORS = {
+    db: '#4da3ff', inherit: '#a78bfa', dwg: '#d29922',
+    mfg: '#f0883e', family: '#3fb950', mentions: '#6e7681'
+  };
+  var OTHER_COLOR = '#6e7681';
+  var STATUS_STYLE = {
+    sync: { line: 'solid', dash: '' },
+    desync: { line: 'dashed', dash: '6 3' },
+    broken: { line: 'dashed', dash: '2 2', wide: 1 },
+    built: { line: 'dotted', dash: '1 4' },
+    unverified: { line: 'dashed', dash: '4 4' }
+  };
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
@@ -417,21 +432,26 @@
       }).catch(function (e) { toast('экспорт пакета: ' + e.message); });
   }
 
+  function legendHtml() {
+    var h = '<span>цвет = канал · штрих = статус</span>';
+    Object.keys(CHANNEL_COLORS).forEach(function (k) {
+      h += '<span data-ch="' + k + '"><i style="border-color:' + CHANNEL_COLORS[k] + '"></i>' + k + '</span>';
+    });
+    h += '<span data-ch="other"><i style="border-color:' + OTHER_COLOR + '"></i>прочее</span>';
+    Object.keys(STATUS_STYLE).forEach(function (s) {
+      var st = STATUS_STYLE[s];
+      h += '<span data-st="' + s + '"><i style="border-color:#8b98a9;border-top-style:' + st.line +
+        ';border-top-width:' + (st.wide ? '5px' : '3px') + '"></i>' + s + '</span>';
+    });
+    return h;
+  }
   function loadGraph() {
     var model = S.selected || (S.roots[0] && S.roots[0].model);
     if (!model) { $('content').innerHTML = '<div class="empty">Выберите верхнюю сборку</div>'; return; }
     S.selected = model;
     crumb('Граф · ' + model);
     $('legend').classList.remove('hidden');
-    $('legend').innerHTML = '<span><i style="border-color:#4da3ff"></i>structure</span>' +
-      '<span><i style="border-color:#a78bfa"></i>inherit</span>' +
-      '<span><i style="border-color:#d29922"></i>dwg</span>' +
-      '<span><i style="border-color:#f0883e"></i>mfg</span>' +
-      '<span><i style="border-color:#3fb950"></i>family</span>' +
-      '<span><i style="border-color:#6e7681;border-top-style:dashed"></i>built/прочее</span>' +
-      '<span><i style="border-color:#3fb950"></i>sync</span>' +
-      '<span><i style="border-color:#d29922"></i>desync</span>' +
-      '<span><i style="border-color:#f85149"></i>broken</span>';
+    $('legend').innerHTML = legendHtml();
     var f = filters({ model: model, direction: 'down' });
     api('/api/plm/children?' + qs(f)).then(function (d) {
       renderGraph(d, model);
@@ -463,21 +483,25 @@
         pos[k] = { x: 90 + (+l * 210), y: 60 + i * 54 };
       });
     });
-    var svg = '<svg class="graph" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMin meet">' +
-      '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/></marker></defs>';
+    var mkIds = {};
+    Object.keys(CHANNEL_COLORS).forEach(function (k) { mkIds[k] = CHANNEL_COLORS[k]; });
+    mkIds.other = OTHER_COLOR;
+    var defs = '';
+    Object.keys(mkIds).forEach(function (k) {
+      defs += '<marker id="ar-' + k + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="' + mkIds[k] + '"/></marker>';
+    });
+    var svg = '<svg class="graph" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMin meet"><defs>' + defs + '</defs>';
     edges.forEach(function (e) {
       var a = pos[(e.from || '').toUpperCase()], b = pos[(e.to || '').toUpperCase()];
       if (!a || !b) return;
-      var col = e.channel === 'inherit' || e.kind === 'inherit' ? '#a78bfa' :
-        e.channel === 'dwg' ? '#d29922' : e.channel === 'mfg' ? '#f0883e' :
-        e.kind === 'variant' ? '#3fb950' : e.origin === 'built' ? '#6e7681' : '#4da3ff';
-      if (e.status === 'sync') col = '#3fb950';
-      else if (e.status === 'desync') col = '#d29922';
-      else if (e.status === 'broken') col = '#f85149';
-      else if (e.status === 'built') col = '#6e7681';
-      else if (e.status === 'unverified') col = '#4da3ff';
-      var dash = e.origin === 'built' ? ' stroke-dasharray="4 3"' : '';
-      svg += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + col + '" stroke-width="' + Math.min(4, 1 + Math.log((e.qty || 1) + 1)) + '"' + dash + ' marker-end="url(#ar)" opacity=".85"/>';
+      var ch = CHANNEL_COLORS[e.channel] ? e.channel : 'other';
+      var st = STATUS_STYLE[e.status] || STATUS_STYLE.unverified;
+      var x1 = a.x + 96, y1 = a.y, x2 = b.x - 80, y2 = b.y;
+      var dx = Math.min(34, Math.max(12, Math.abs(x2 - x1) / 2));
+      var d = x2 > x1 ?
+        'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2 :
+        'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + (Math.min(y1, y2) - 45) + ' ' + (x2 - dx) + ',' + (Math.min(y1, y2) - 45) + ' ' + x2 + ',' + y2;
+      svg += '<path class="edge" data-channel="' + esc(ch) + '" data-status="' + esc(e.status || 'unverified') + '" d="' + d + '" fill="none" stroke="' + mkIds[ch] + '" stroke-width="' + (Math.min(4, 1 + Math.log((e.qty || 1) + 1)) + (st.wide || 0)).toFixed(2) + '"' + (st.dash ? ' stroke-dasharray="' + st.dash + '"' : '') + ' marker-end="url(#ar-' + ch + ')" opacity=".85"><title>' + esc((e.channel || 'прочее') + ' · ' + (e.status || 'unverified') + ' · qty ' + (e.qty || 1)) + '</title></path>';
     });
     Object.keys(nodes).forEach(function (k) {
       var n = nodes[k], p = pos[k] || { x: 80, y: 60 };

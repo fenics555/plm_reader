@@ -155,6 +155,27 @@ async function cdpReady() {
     if (jsErrors.length > before) { console.log('FAIL PLM-режим ' + mode); bad++; }
     else { console.log('OK   PLM-режим ' + mode); }
   }
+  // Этап 3: граф — сверка DOM-рёбер с легендой (цвет=канал, штрих=статус,
+  // per-color маркеры, кубический Bézier, tooltip с qty). Проверка, а не подгонка.
+  const gEl = await evaluate("document.querySelector('#modes .mode[data-mode=\"graph\"]')");
+  if (gEl) {
+    await evaluate("document.querySelector('#modes .mode[data-mode=\"graph\"]').click()");
+    await sleep(SETTLE);
+    const gr = await evaluate("(function(){ var g = document.querySelector('svg.graph'); if (!g) return 'SKIP: графа нет (пустая база?)'; var p = g.querySelectorAll('path.edge'); if (!p.length) return 'SKIP: рёбер нет'; " +
+      "var hex = function(c){ var m = String(c).match(/^#([0-9a-f]{6})$/i); if (!m) return String(c); return 'rgb(' + parseInt(m[1].slice(0,2),16) + ', ' + parseInt(m[1].slice(2,4),16) + ', ' + parseInt(m[1].slice(4,6),16) + ')'; }; " +
+      "var lg = {}, stl = {}; document.querySelectorAll('#legend span[data-ch]').forEach(function(s){ lg[s.getAttribute('data-ch')] = s.querySelector('i').style.borderColor; }); " +
+      "document.querySelectorAll('#legend span[data-st]').forEach(function(s){ stl[s.getAttribute('data-st')] = s.querySelector('i').style.borderTopStyle; }); " +
+      "var bad = []; p.forEach(function(pa){ var ch = pa.getAttribute('data-channel'), st = pa.getAttribute('data-status'); " +
+      "if (!lg[ch]) bad.push('ребро вне легенды: ' + ch); else if (hex(pa.getAttribute('stroke')) !== lg[ch]) bad.push('цвет ребра ' + ch + ' != легенда'); " +
+      "var da = pa.getAttribute('stroke-dasharray') || ''; var want = stl[st]; " +
+      "if (!want) bad.push('статус вне легенды: ' + st); else if (want === 'solid' ? da !== '' : (want === 'dotted' ? da.indexOf('1 ') !== 0 : (da === '' || da.indexOf('1 ') === 0))) bad.push('штрих статуса ' + st + ' != легенда'); " +
+      "var mk = g.querySelector('marker#ar-' + ch + ' path'); if (!mk || hex(mk.getAttribute('fill')) !== hex(pa.getAttribute('stroke'))) bad.push('маркер != цвет ребра ' + ch); " +
+      "if (pa.getAttribute('d').indexOf('C') < 0) bad.push('не Bezier'); " +
+      "var t = pa.querySelector('title'); if (!t || t.textContent.indexOf('qty') < 0) bad.push('tooltip без qty'); }); " +
+      "return bad.length ? 'FAIL: ' + bad.join(' | ') : 'OK: рёбер ' + p.length + ', каналов ' + Object.keys(lg).length + ', статусов ' + Object.keys(stl).length; })()");
+    console.log('граф: ' + gr);
+    if (gr.indexOf('FAIL') === 0) bad++;
+  } else { console.log('граф: SKIP (режим graph не найден)'); }
   const cube = await evaluate("(function(){ var c = document.createElement('canvas'); c.width = 300; c.height = 200; " +
     "document.body.appendChild(c); if (!window.MESH3D) { return 'MESH3D нет'; } " +
     "var r = MESH3D.render(c, { verts: [[0,0,0],[1,0,0],[0,1,0],[0,0,1]], bbox: { min: [0,0,0], max: [1,1,1] } }); " +
