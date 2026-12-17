@@ -1176,7 +1176,9 @@
     }
     var page = m === 'river' ? '/ui/river.html' : '/ui/flower.html';
     var src = page + '?embed=1&v=V251&token=' + encodeURIComponent(TK);
-    $('content').innerHTML = '<div class="embed-wrap"><iframe id="embed-' + m + '" data-embed="1" ' +
+    $('content').innerHTML = '<div class="embed-wrap">' +
+      (m === 'river' ? '<div class="hint">Река времени: журнал по подслоям и инструментам · период (часы) · счётчик событий</div>' : '') +
+      '<iframe id="embed-' + m + '" data-embed="1" ' +
       'src="' + src + '" title="' + esc(label) + '"></iframe></div>';
   }
 

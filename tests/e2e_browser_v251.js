@@ -1,6 +1,7 @@
 /* e2e_browser_v251.js (Этап 3, V251) — headless-браузер E2E пульта 8765 через CDP.
-   Проходит по вкладкам пульта (включая Реку и Цветок) и по /plm/ (все режимы, включая
-   3D-виджет), собирает ошибки JS и упавшие HTTP. Выход: 0 — чисто, 1 — есть ошибки.
+   Проходит по вкладкам пульта (12 — по разметке index.html, Река/Цветок-Роза из навигации
+   пульта убраны словом владельца 17.12.2026) и по /plm/ (все режимы, включая iframe-вкладки
+   Река/Цветок-Роза и 3D-виджет), собирает ошибки JS и упавшие HTTP. Выход: 0 — чисто, 1 — есть ошибки.
    Запуск: node tests/e2e_browser_v251.js   (нужны: запущенная витрина 8765 и Chrome). */
 'use strict';
 const fs = require('node:fs');
@@ -141,6 +142,10 @@ async function cdpReady() {
   console.log('навигация: ' + nav);
   const tabs = await evaluate("Array.prototype.map.call(document.querySelectorAll('.sb-item[data-tab]'), e => e.getAttribute('data-tab'))");
   console.log('вкладки пульта: ' + (tabs || []).join(', '));
+  if ((tabs || []).indexOf('river') >= 0 || (tabs || []).indexOf('flower') >= 0) {
+    console.log('FAIL: Река/Роза в навигации пульта (слово владельца 17.12.2026: их там быть не должно)'); bad++;
+  }
+  if ((tabs || []).length !== 12) { console.log('FAIL: вкладок пульта ' + (tabs || []).length + ' — по разметке 12'); bad++; }
   for (const tab of tabs || []) {
     const before = jsErrors.length;
     await evaluate("document.querySelector('.sb-item[data-tab=\"" + tab + "\"]').click()");
@@ -148,8 +153,8 @@ async function cdpReady() {
     if (jsErrors.length > before) { console.log('FAIL вкладка ' + tab); bad++; }
     else { console.log('OK   вкладка ' + tab); }
   }
-  bad += await visit('пульт: Река (iframe-страница)', BASE + '/ui/river.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
-  bad += await visit('пульт: Цветок (iframe-страница)', BASE + '/ui/flower.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
+  bad += await visit('PLM-iframe: Река (standalone-страница, вызов из окна PLM)', BASE + '/ui/river.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
+  bad += await visit('PLM-iframe: Цветок (standalone-страница, вызов из окна PLM)', BASE + '/ui/flower.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
 
   bad += await visit('PLM: /plm/', BASE + '/plm/?token=' + encodeURIComponent(tk));
   const modes = await evaluate("Array.prototype.map.call(document.querySelectorAll('#modes .mode'), e => e.getAttribute('data-mode'))");

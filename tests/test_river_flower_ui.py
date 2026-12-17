@@ -85,11 +85,14 @@ try:
         river_py = f.read()
 except Exception:
     pass
-check('data-tab="river"' in idx_html and 'data-tab="flower"' in idx_html and
-      "embed-river" in idx_html and "embed-flower" in idx_html,
-      "V250: Река/Цветок — вкладки пульта (iframe), а не отдельные страницы")
-check("ensureEmbed" in app_js and "data-src" in idx_html,
-      "V250: app.js лениво подключает встроенные страницы")
+check('data-tab="river"' not in idx_html and 'data-tab="flower"' not in idx_html,
+      "слово владельца 17.12.2026: Река/Роза — вкладки окна PLM, в навигации пульта их нет")
+check(idx_html.count('data-tab="') == 12,
+      "вкладок пульта по разметке: 12 (счётчик по 'data-tab=\"', без Реки/Розы)")
+check("ensureEmbed" in app_js and "ensureEmbed(tabId);" not in app_js,
+      "17.12.2026: ensureEmbed не переписан; вызов из пульта снят (из PLM — свой loadEmbed)")
+check("/ui/river.html" not in app_js and "/ui/flower.html" not in app_js,
+      "17.12.2026: start_screen пульта не переадресует на standalone-страницы")
 check("embedded" in river_html and "embedded" in flower_html,
       "V250: страницы распознают встроенность в пульт")
 check("bedPath" in river_js and 'class="bed"' in river_js,
@@ -119,6 +122,8 @@ check("encodeURIComponent(TK)" in plm_js and "token=" in plm_js,
       "Этап 4: токен текущего окна PLM пробрасывается в URL iframe")
 check("Токен не передан" in plm_js and 'href="/"' in plm_js,
       "Этап 4: нет токена — понятное сообщение со ссылкой на вход/пульт (не «ошибка по токену»)")
+check("журнал по подслоям и инструментам" in plm_js,
+      "17.12.2026: UI-строка-пояснение Реки в iframe-режиме окна PLM")
 
 # ── 2. Синтаксис JS (node --check) ──
 node = shutil.which("node")
