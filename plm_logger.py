@@ -22,6 +22,10 @@ import socket
 import sys
 import time
 
+_SELF_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SELF_DIR not in sys.path:
+    sys.path.insert(0, _SELF_DIR)
+
 import plm_home as _H
 
 HERE = _H.HOME
