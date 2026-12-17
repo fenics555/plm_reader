@@ -17,10 +17,13 @@ for _d in (DATA_DIR, SETTINGS_DIR):
     except OSError:
         pass
 
-def log_line(msg):
+def log_line(msg, level="INFO"):
+    """V242/Этап 5: уровень по факту вызова — ACTION (что реально сделали), INFO (нейтрально),
+    ERROR (отказ). Читалку журнала не переписываем: уровень уходит в plm_dbview.log_line
+    и оттуда — структурной строкой в подслой `db`."""
     try:
         from plm_dbview import log_line as _real_log_line
-        _real_log_line(f"[plm_settings] {msg}")
+        _real_log_line(f"[plm_settings] {msg}", level)
     except (ImportError, ModuleNotFoundError):
         print(f"[plm_settings] {msg}")
 
@@ -399,7 +402,7 @@ def apply_db_paths(settings, eng):
         try:
             eng.set_base_dir(new_dir)
         except Exception as e:
-            log_line("база: не удалось увести базу в %s (%s)" % (new_dir, e))
+            log_line("база: не удалось увести базу в %s (%s)" % (new_dir, e), "ERROR")
         # база на новом месте есть? если нет — переносим туда свежайшую (КОПИЯ, не перемещение)
         if old_dir and os.path.normcase(old_dir) != os.path.normcase(new_dir):
             try:
@@ -417,7 +420,7 @@ def apply_db_paths(settings, eng):
                     if src:
                         os.makedirs(new_dir, exist_ok=True)
                         _sh.copy2(src, os.path.join(new_dir, os.path.basename(src)))
-                        log_line("база: перенесена копией на %s (%s)" % (new_dir, os.path.basename(src)))
+                        log_line("база: перенесена копией на %s (%s)" % (new_dir, os.path.basename(src)), "ACTION")
                     else:
                         log_line("база: в %s пусто — наполнится после скана" % new_dir)
                 else:
@@ -507,13 +510,13 @@ def _validate_settings(out):
         # V225: умолчание — из DEFAULT_SETTINGS, зашитых дублей в вызовах больше нет.
         fallback = DEFAULT_SETTINGS.get(key)
         if fallback is None:
-            log_line("settings: «%s» нет в DEFAULT_SETTINGS — честный пропуск без умолчания" % key)
+            log_line("settings: «%s» нет в DEFAULT_SETTINGS — честный пропуск без умолчания" % key, "ERROR")
             return
         try:
             out[key] = caster(out.get(key, fallback))
         except Exception:
             out[key] = fallback
-            log_line("settings: ключ «%s» не число — беру умолчание из DEFAULT_SETTINGS" % key)
+            log_line("settings: ключ «%s» не число — беру умолчание из DEFAULT_SETTINGS" % key, "ERROR")
     _num("max_size_mb", float)
     _num("show_limit", int)
     _num("depth", int)
@@ -552,7 +555,7 @@ def _validate_settings(out):
                 out[key] = int(float(str(val).replace(",", ".")))
             except Exception:
                 out[key] = DEFAULT_SETTINGS.get(key, 0)
-                log_line("settings: «%s» не число (%r) — умолчание" % (key, val))
+                log_line("settings: «%s» не число (%r) — умолчание" % (key, val), "ERROR")
         elif typ == "bool":
             if isinstance(val, str):
                 out[key] = val.strip().lower() in ("1", "true", "да", "yes", "on")
@@ -562,7 +565,7 @@ def _validate_settings(out):
             allowed = item[4] if len(item) > 4 and isinstance(item[4], list) else None
             if allowed and str(val) not in allowed:
                 out[key] = DEFAULT_SETTINGS.get(key, allowed[0])
-                log_line("settings: «%s»=%r не из списка — умолчание" % (key, val))
+                log_line("settings: «%s»=%r не из списка — умолчание" % (key, val), "ERROR")
             else:
                 out[key] = str(val)
 
@@ -605,10 +608,10 @@ def _archive_old_settings(src):
         dst = os.path.join(bak_dir, "settings_from_%s_%s.json" % (where, stamp))
         shutil.move(src, dst)          # ПЕРЕНОС, а не копия
         _rotate_settings_backups()     # окно последних 5 (не копим бесконечно)
-        log_line("settings: старый файл убран в %s" % dst)
+        log_line("settings: старый файл убран в %s" % dst, "ACTION")
         return dst
     except Exception as e:
-        log_line("settings: не удалось убрать старый файл (%s): %s" % (src, e))
+        log_line("settings: не удалось убрать старый файл (%s): %s" % (src, e), "ERROR")
         return ""
 def load_settings_file(path=None):
     r"""Настройки окна (файл в settings\). Битый файл не роняет окно — берём умолчания.
@@ -633,7 +636,7 @@ def load_settings_file(path=None):
             if isinstance(data, dict):
                 out.update(data)
     except Exception as e:
-        log_line("settings: чтение не удалось (%s) — работаю на умолчаниях" % e)
+        log_line("settings: чтение не удалось (%s) — работаю на умолчаниях" % e, "ERROR")
 
     # V132: АВТОПОДХВАТ НОВЫХ НАСТРОЕК (владелец: «настройки должны подхватываться у каждого
     # свои автоматом, если вдруг что-то новое добавляется»). Механизм:
@@ -659,7 +662,7 @@ def load_settings_file(path=None):
             out[_k] = []
         else:
             out[_k] = ""
-        log_line("settings: ключ «%s» не имел умолчания — подставлено %r" % (_k, out[_k]))
+            log_line("settings: ключ «%s» не имел умолчания — подставлено %r" % (_k, out[_k]), "ERROR")
 
     # Миграция структуры: от версии файла к текущей — СКВОЗНАЯ цепочка v1→v2→…→CURRENT.
     try:
@@ -685,14 +688,14 @@ def load_settings_file(path=None):
                         out = res
                         applied.append(nv)
                     else:
-                        log_line("settings: миграция v%d вернула не словарь — шаг пропущен" % nv)
+                        log_line("settings: миграция v%d вернула не словарь — шаг пропущен" % nv, "ERROR")
                 except Exception as e:
                     # Битый/чужой файл не роняет окно: шаг не удался — идём дальше на текущих значениях.
-                    log_line("settings: миграция v%d не удалась (%s) — продолжаю" % (nv, e))
+                    log_line("settings: миграция v%d не удалась (%s) — продолжаю" % (nv, e), "ERROR")
             v = nv
         out["settings_version"] = CURRENT_SETTINGS_VERSION
     if applied:
-        log_line("settings: цепочка миграций применена: %s" % applied)
+        log_line("settings: цепочка миграций применена: %s" % applied, "ACTION")
     out = _validate_settings(out)
 
     # Перенос/подчистка старого места — ТОЛЬКО для штатного пути. Явный `path`
@@ -720,7 +723,7 @@ def save_settings_file(settings, path=None):
         os.replace(tmp, path)
         return True
     except Exception as e:
-        log_line("settings: НЕ СОХРАНЕНО (%s): %s" % (path, e))
+        log_line("settings: НЕ СОХРАНЕНО (%s): %s" % (path, e), "ERROR")
         try:
             if os.path.isfile(tmp):
                 os.remove(tmp)
@@ -739,7 +742,7 @@ def ensure_settings_file(path=None):
     if not os.path.isfile(path):
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         save_settings_file(dict(DEFAULT_SETTINGS), path)
-        log_line("settings: создан файл по умолчанию: %s" % path)
+        log_line("settings: создан файл по умолчанию: %s" % path, "ACTION")
     return load_settings_file(path)
 
 
@@ -929,10 +932,10 @@ def _backup_settings_file(path=None, keep=5):
                 os.remove(os.path.join(base, old))
             except Exception:
                 pass
-        log_line("settings: бэкап перед записью: %s" % dst)
+        log_line("settings: бэкап перед записью: %s" % dst, "ACTION")
         return dst
     except Exception as e:
-        log_line("settings: бэкап не удался (%s): %s" % (path, e))
+        log_line("settings: бэкап не удался (%s): %s" % (path, e), "ERROR")
         return ""
 
 
@@ -976,7 +979,7 @@ def update_settings(values=None, reset=None, path=None):
         cur[target] = v
     if not save_settings_file(cur, path):
         return {"ok": False, "error": "файл настроек не сохранён", "backup": backup}
-    log_line("settings: API: изменено %d, reset %d" % (len(values), len(reset)))
+    log_line("settings: API: изменено %d, reset %d" % (len(values), len(reset)), "ACTION")
     return {"ok": True, "changed": changes, "backup": backup, "settings": cur,
             "settings_version": cur.get("settings_version")}
 

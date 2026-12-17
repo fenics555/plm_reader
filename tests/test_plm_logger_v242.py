@@ -20,7 +20,9 @@ import time
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
-SANDBOX = os.path.join(tempfile.gettempdir(), "kilo", "logger_v242")
+# %TEMP% берётся явно: на этой машине TMPDIR указывает на D:\PTC\CREO-LOCAL-SETUP\TEMP,
+# и `tempfile.gettempdir()` уводил тестовую песочницу с боевого %TEMP% (правило дисков).
+SANDBOX = os.path.join(os.environ.get("TEMP") or tempfile.gettempdir(), "kilo", "logger_v242")
 os.makedirs(SANDBOX, exist_ok=True)
 os.environ["PLM_LOG"] = SANDBOX
 os.environ["PLM_SETTINGS"] = os.path.join(SANDBOX, "settings.json")
@@ -113,8 +115,42 @@ rows2 = json.loads(inst.wfile.getvalue().decode("utf-8", "replace")).get("rows",
 check("ошибочный фильтр errors_only работает", ok2 and rows2 and all(not r.get("ok") for r in rows2),
       "строк=%d" % len(rows2))
 
+# 6) Этап 5: честный уровень по факту — что реально видит читалка
+import plm_dbview as D   # noqa: E402
+
+row_act = L.emit("ui", "ACTION", "level_check", 0, True, "запись настроек применена")
+check("уровень ACTION сохраняется читалкой", row_act.get("level") == "ACTION" and row_act.get("ok"),
+      str(row_act.get("level")))
+row_info = L.emit("ui", "INFO", "level_check", 0, True, "нейтральная строка")
+check("уровень INFO сохраняется читалкой", row_info.get("level") == "INFO")
+row_err = L.emit("ui", "ERROR", "level_check", 0, False, "отказ записи")
+check("ERROR — только при отказе (ok=false)",
+      row_err.get("level") == "ERROR" and not row_err.get("ok"),
+      "%s/%s" % (row_err.get("level"), row_err.get("ok")))
+check("чужое имя уровня не проходит — читалка видит INFO",
+      L.emit("ui", "SETTINGS", "level_check", 0, True, "неизвестный уровень").get("level") == "INFO")
+
+# plm_settings.log_line пишет честный уровень (раньше — текстовая строка без уровня)
+s.log_line("Этап 5: уровень ACTION", "ACTION")
+s.log_line("Этап 5: не удалось — проверка ERROR", "ERROR")
+rows_db = L.read(sublayer="db")
+check("plm_settings.log_line читается как ACTION",
+      any(r.get("level") == "ACTION" and "уровень ACTION" in str(r.get("detail")) for r in rows_db))
+check("plm_settings.log_line читается как ERROR при отказе",
+      any(r.get("level") == "ERROR" and "проверка ERROR" in str(r.get("detail")) for r in rows_db))
+check("журнал теста — песочница, не боевой",
+      L.LOG_DIR == SANDBOX and D.LOG_DIR == SANDBOX, L.LOG_DIR)
+
 print("")
 print("ИТОГ: " + ("OK" if not FAILS else "ПРОВАЛ"))
 for f in FAILS:
     print("  " + f)
-sys.exit(1 if FAILS else 0)
+
+
+def test_plm_logger_v242():
+    """pytest-сбор: итоги модульных проверок (поля, подслой, уровни ACTION/INFO/ERROR)."""
+    assert not FAILS, "; ".join(FAILS)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if not FAILS else 1)

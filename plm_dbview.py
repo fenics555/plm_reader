@@ -67,7 +67,7 @@ def db_conn(ro=True):
         try:
             c.execute("PRAGMA query_only=ON")
         except Exception as exc:  # noqa: BLE001
-            log_line("PRAGMA query_only: %s" % exc)
+            log_line("PRAGMA query_only: %s" % exc, "ERROR")
     return c
 def db_summary():
     """Сколько чего в базе: файлов, моделей, связей, папок, изменений."""
@@ -574,11 +574,21 @@ def eng_file_search_cols():
         return ["path LIKE ?", "designation LIKE ?", "name LIKE ?", "material LIKE ?",
                 "rev LIKE ?", "role LIKE ?", "model LIKE ?", "author LIKE ?", "creo LIKE ?",
                 "folder LIKE ?", "revdate LIKE ?"]
-def log_line(text):
-    """Одна строка в общий лог инструмента: D:\\AI\\log\\plm_reader\\plm_reader.log."""
+def log_line(text, level="INFO"):
+    """Одна строка в общий лог инструмента: D:\\AI\\log\\plm_reader\\plm_reader.log.
+
+    V242 (Этап 5): текстовая строка писалась БЕЗ уровня, поэтому читалка журнала
+    (`plm_logger.read`) не могла её классифицировать. Уровень передаётся вызывающей
+    стороной по факту (ACTION/INFO/ERROR); текстовый файл и формат строки не меняются,
+    читалку не переписываем — сюда добавлена только структурная строка подслоя `db`."""
     try:
         os.makedirs(LOG_DIR, exist_ok=True)
         with open(os.path.join(LOG_DIR, "plm_reader.log"), "a", encoding="utf-8") as f:
             f.write("%s  %s\n" % (datetime.datetime.now().strftime("%d.%m.%Y %H:%M:%S"), text))
+    except Exception:
+        pass
+    try:
+        import plm_logger as _LOG
+        _LOG.emit("db", level, "plm_dbview", 0, level == "INFO" or level == "ACTION", text)
     except Exception:
         pass

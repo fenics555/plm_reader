@@ -8,6 +8,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Правило дисков: тест пишет ТОЛЬКО в %TEMP%. Песочница берётся из %TEMP% явно, а не из
+# `tempfile.gettempdir()` (на этой машине TMP указывал на D:\PTC\CREO-LOCAL-SETUP\TEMP —
+# отсюда ERROR 16.12.2026 «publish: не удалось обновить … test_plm.db (WinError 5)»).
+TEMP_ROOT = os.environ.get("TEMP") or tempfile.gettempdir()
+SANDBOX = tempfile.mkdtemp(prefix="kilo_audit_v220_", dir=TEMP_ROOT)
+os.environ["PLM_LOG"] = os.path.join(SANDBOX, "log")   # журнал теста — песочница, не боевой
+
 # Импортируем модули проекта
 import plm_database as _DBm
 import engine
@@ -16,12 +23,13 @@ import plm_queries as _Q
 import creo_read as _CR
 import plm_creo_parse as _CP
 import plm_scanner as _PS
+import plm_logger as _LOG
 
 class TestAuditFixesV220(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Создаем временную БД для тестов
-        cls.test_dir = tempfile.mkdtemp()
+        # Создаем временную БД для тестов — строго в %TEMP% (правило дисков)
+        cls.test_dir = SANDBOX
         cls.db_path = os.path.join(cls.test_dir, "test_plm.db")
         
         # Инициализируем схему (через plm_database)
@@ -95,11 +103,31 @@ class TestAuditFixesV220(unittest.TestCase):
             self.fail(f"connect() вызвал ошибку: {e}")
 
     def test_03_engine_publish_path(self):
-        """3. Правильный путь в _publish() в engine.py"""
+        """3. Публикация — только в песочнице %TEMP%; путь вне локальной базы закрыт (правило дисков)."""
         import engine
-        os.environ["PLM_DB"] = self.db_path
-        path = engine._publish(self.db_path)
-        self.assertTrue(os.path.exists(os.path.dirname(path)) or path == self.db_path)
+        # gate правила дисков: ядро не публикует по пути вне локальной базы (шара/чужая буква)
+        self.assertTrue(engine.network_blocked(r"Z:\PTC\CREO-START\plm_reader\db\plm_reader.db"),
+                        "чужая база на шаре должна быть закрыта для publish")
+        self.assertFalse(engine.network_blocked(self.db_path),
+                         "песочница %TEMP% — локальный путь, publish туда разрешён")
+        # черновик публикуем с ЗАКРЫТЫМ подключением: на Windows os.replace по открытому
+        # файлу даёт WinError 5 — именно это давало ERROR-строку в боевом журнале
+        draft = os.path.join(self.test_dir, "draft.db")
+        con = sqlite3.connect(draft)
+        con.execute("CREATE TABLE IF NOT EXISTS links (parent TEXT, child TEXT, qty INTEGER, source TEXT, origin TEXT)")
+        con.commit()
+        con.close()
+        target = os.path.join(self.test_dir, "plm_reader.db")
+        tcon = sqlite3.connect(target)
+        tcon.execute("CREATE TABLE IF NOT EXISTS links (parent TEXT, child TEXT, qty INTEGER, source TEXT, origin TEXT)")
+        tcon.commit()
+        tcon.close()
+        os.environ["PLM_DB"] = target
+        path = engine._publish(draft, to_mirror=False)
+        self.assertTrue(path and os.path.normcase(os.path.dirname(path)) == os.path.normcase(self.test_dir),
+                        "публикация осталась в песочнице %%TEMP%%: %s" % path)
+        bad = [r for r in _LOG.read(errors_only=True) if "publish" in str(r.get("detail", ""))]
+        self.assertFalse(bad, "тестовый publish не порождает ERROR-строк: %s" % (bad[:1]))
 
     def test_04_plm_build_links_mfg(self):
         """4. Ключ 'mfg' в BACK_LINKS"""
