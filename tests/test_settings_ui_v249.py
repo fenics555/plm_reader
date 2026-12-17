@@ -213,4 +213,12 @@ if tk:
           "rows=%s" % j2.get("scan_roots_actual", {}).get("rows"))
 
 print("\nИТОГ: " + ("ОК — вкладка «Настройки» и API готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
-sys.exit(0 if not fails else 1)
+
+
+def test_settings_ui_v249():
+    """pytest-сбор: итоги модульных проверок (статика + песочница + витрина)."""
+    assert not fails, "; ".join(fails)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if not fails else 1)

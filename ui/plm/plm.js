@@ -503,11 +503,16 @@
         '<dt>Узлы / рёбра</dt><dd>' + (c.graph_nodes || 0) + ' / ' + (c.graph_edges || 0) + '</dd>' +
         '<dt>Media BLOB</dt><dd>' + (c.media_blob || 0) + '</dd></dl>' +
         '<div class="btnrow"><button class="btn" id="adm-diag">Диагностика worker</button>' +
-        '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button>' +
-        '<button class="btn" id="adm-scan">Скан локальной папки…</button></div>' +
+        '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button></div>' +
+        // V252: поле с сохранёнными корнями вместо промпта с дефолтом; корни — из scan_status.root_folders.
+        '<input id="adm-roots" class="mono" style="width:100%;font-size:11px" value="' +
+        esc((d.root_folders || []).join('; ')) + '" placeholder="сохранённые корни scan_roots, через ;">' +
+        '<div class="btnrow"><button class="btn" id="adm-scan">Скан по сохранённым корням (apply)</button></div>' +
         '<pre id="adm-out">—</pre></div>' +
-        '<div class="panel"><h3>Правила безопасности</h3><p class="badge warn">Z:\\ и UNC запрещены</p>' +
-        '<p style="color:var(--muted);font-size:12px">Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
+        '<div class="panel"><h3>Правила безопасности</h3>' +
+        // V252: формулировка сверена с _safe_roots (D:\ и Z:\ пропускаются, UNC — нет).
+        '<p class="badge warn">Чтение Z:\\ — только с разрешения владельца · запись — только в локальную базу · UNC запрещён</p>' +
+        '<p style="color:var(--muted);font-size:12px">Разрешённые корни скана: D:\\ и Z:\\; UNC отбраковывается. Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
         '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div></div>';
       $('adm-diag').onclick = function () {
         api('/api/plm/worker/diagnose').then(function (x) { $('adm-out').textContent = JSON.stringify(x.data, null, 2); })
@@ -520,9 +525,9 @@
           .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
       };
       $('adm-scan').onclick = function () {
-        var roots = prompt('Локальные корни D:\\... (через ;)', 'D:\\AI\\tools\\agent\\plm_reader\\db');
-        if (!roots) return;
-        api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots.split(';') } })
+        var roots = ($('adm-roots').value || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!roots.length) { $('adm-out').textContent = 'нет корней — заполните поле scan_roots'; return; }
+        api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots } })
           .then(function (x) { $('adm-out').textContent = x.msg || 'запущено'; })
           .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
       };
@@ -944,6 +949,11 @@
     });
     if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
   }
+  // V252 (Этап 2): корни для скана — тот же источник, что и блок ПУТИ (реестр scan_roots).
+  function savedScanRoots(d) {
+    var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
+    return Array.isArray(saved.value) ? saved.value.filter(function (x) { return String(x || '').trim(); }) : [];
+  }
   function pathsBlock(d) {
     var a = d.scan_roots_actual || {};
     var roots = a.roots || [];
@@ -953,6 +963,10 @@
     var html = '<div class="st-sec st-actual" data-sec="СПЕЦ"><h4>Фактические пути сканирования</h4>';
     html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
       '<b>scan_roots</b> — сохранённые: ' + esc(savedStr || stVal(saved.effective_value)) + '</div></div>';
+    html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+      '<button class="mini" id="st-scan">СКАНИРОВАТЬ</button>' +
+      '<span class="sub" id="st-scan-state">по сохранённым корням · apply=true · запись только в локальную базу</span>' +
+      '</div></div>';
     if (a.ok) {
       html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
         '<b>путей в базе</b> — ' + (a.rows || 0) + ' · дерево папок: ' + (a.folders_rows || 0) + '</div></div>';
@@ -1033,6 +1047,38 @@
           })
           .catch(function (e) { toast('сброс: ' + e.message); });
       };
+      // V252: «Стоп» здесь нет — роутки /api/plm/scan/stop не существует (есть только
+      // /api/plm/process/stop для конвейера). Старый механизм — требует правки.
+      var scanRoots = savedScanRoots(d);
+      $('st-scan').onclick = function () {
+        if (!scanRoots.length) { toast('журнал: нет сохранённых корней — заполните scan_roots'); return; }
+        if (!confirm('Сканировать сохранённые корни?\n' + scanRoots.join('\n') +
+          '\napply=true · запись только в локальную базу')) return;
+        api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: scanRoots } })
+          .then(function (x) {
+            toast('журнал: скан — ' + (x.msg || 'запущено') + ' · ' + scanRoots.join('; '));
+            pollScan(scanRoots);
+          })
+          .catch(function (e) { toast('журнал: скан — ' + e.message); });
+      };
+      function pollScan(roots) {
+        var n = 0;
+        var timer = setInterval(function () {
+          n += 1;
+          if (n > 300) { clearInterval(timer); toast('журнал: скан — опрос статуса прерван'); return; }
+          api('/api/plm/scan/status').then(function (s) {
+            if (s.scan_running) { setState('скан: идёт · ' + (n * 2) + ' с'); return; }
+            clearInterval(timer);
+            var c = s.counts || {};
+            toast('журнал: скан завершён · ' + roots.join('; ') + ' · узлы ' + (c.graph_nodes || 0) +
+              ' · рёбра ' + (c.graph_edges || 0));
+            loadSettings();
+          }).catch(function (e) {
+            clearInterval(timer);
+            toast('журнал: скан — статус: ' + e.message);
+          });
+        }, 2000);
+      }
       filterSt();
     }).catch(function (e) {
       $('content').innerHTML = '<div class="empty">настройки: ' + esc(e.message) + '</div>';
