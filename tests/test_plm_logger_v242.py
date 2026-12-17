@@ -139,7 +139,7 @@ check("plm_settings.log_line читается как ACTION",
 check("plm_settings.log_line читается как ERROR при отказе",
       any(r.get("level") == "ERROR" and "проверка ERROR" in str(r.get("detail")) for r in rows_db))
 check("журнал теста — песочница, не боевой",
-      L.LOG_DIR == SANDBOX and D.LOG_DIR == SANDBOX, L.LOG_DIR)
+      L.LOG_DIR == SANDBOX and D.log_dir() == SANDBOX, L.LOG_DIR)
 
 print("")
 print("ИТОГ: " + ("OK" if not FAILS else "ПРОВАЛ"))

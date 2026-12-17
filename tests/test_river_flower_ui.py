@@ -167,4 +167,9 @@ else:
           "у лепестков есть вес/цвет/углы")
 
 print("\nИТОГ: " + ("ОК — Рекa/Цветок готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
-sys.exit(0 if not fails else 1)
+def test_river_flower_ui():
+    assert not fails
+
+
+if __name__ == "__main__":
+    sys.exit(0 if not fails else 1)

@@ -21,6 +21,13 @@ LOG_DIR = os.environ.get("PLM_LOG") or (
     r"D:\AI\log\plm_reader" if os.path.isdir(r"D:\AI\log") else os.path.join(_HERE, "log"))
 
 
+def log_dir():
+    """Песочница (PLM_LOG) respected at WRITE time, not only at import time: in a combined
+    pytest session an earlier test imports this module before another test sets PLM_LOG, so a
+    constant captured at import points at the combat journal."""
+    return os.environ.get("PLM_LOG") or LOG_DIR
+
+
 def path_under(*a, **k):
     """Ленивый шим: dbview НЕ тянет plm_scan на импорте (разрыв цикла dbview↔scan)."""
     from plm_scan import path_under as _pu

@@ -20,7 +20,10 @@ import tempfile
 import urllib.error
 import urllib.request
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # plm_reader
 AG = os.path.join(os.path.dirname(HOME), "agent")

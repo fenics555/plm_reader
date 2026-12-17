@@ -47,4 +47,11 @@ print("HTML-реестр ключей:", len(jkeys))
 print("")
 print("ИТОГ: " + ("ОК — реестр без дублей, special скрыт из HTML" if not fails
                   else "ПРОВАЛЫ: " + "; ".join(fails)))
-sys.exit(1 if fails else 0)
+
+
+def test_settings_spec():
+    assert not fails
+
+
+if __name__ == "__main__":
+    sys.exit(1 if fails else 0)
