@@ -528,13 +528,13 @@
         '<dt>Media BLOB</dt><dd>' + (c.media_blob || 0) + '</dd></dl>' +
         '<div class="btnrow"><button class="btn" id="adm-diag">Диагностика worker</button>' +
         '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button></div>' +
-        // V252: поле с сохранёнными корнями вместо промпта с дефолтом; корни — из scan_status.root_folders.
+        // Этап 2: поле с сохранёнными корнями вместо промпта с дефолтом; корни — из scan_status.root_folders.
         '<input id="adm-roots" class="mono" style="width:100%;font-size:11px" value="' +
         esc((d.root_folders || []).join('; ')) + '" placeholder="сохранённые корни scan_roots, через ;">' +
         '<div class="btnrow"><button class="btn" id="adm-scan">Скан по сохранённым корням (apply)</button></div>' +
         '<pre id="adm-out">—</pre></div>' +
         '<div class="panel"><h3>Правила безопасности</h3>' +
-        // V252: формулировка сверена с _safe_roots (D:\ и Z:\ пропускаются, UNC — нет).
+        // Этап 2: формулировка сверена с _safe_roots (D:\ и Z:\ пропускаются, UNC — нет).
         '<p class="badge warn">Чтение Z:\\ — только с разрешения владельца · запись — только в локальную базу · UNC запрещён</p>' +
         '<p style="color:var(--muted);font-size:12px">Разрешённые корни скана: D:\\ и Z:\\; UNC отбраковывается. Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
         '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div></div>';
@@ -973,7 +973,7 @@
     });
     if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
   }
-  // V252 (Этап 2): корни для скана — тот же источник, что и блок ПУТИ (реестр scan_roots).
+  // Этап 2: корни для скана — тот же источник, что и блок ПУТИ (реестр scan_roots).
   function savedScanRoots(d) {
     var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
     return Array.isArray(saved.value) ? saved.value.filter(function (x) { return String(x || '').trim(); }) : [];
@@ -1071,7 +1071,7 @@
           })
           .catch(function (e) { toast('сброс: ' + e.message); });
       };
-      // V252: «Стоп» здесь нет — роутки /api/plm/scan/stop не существует (есть только
+      // Этап 2: «Стоп» здесь нет — роутки /api/plm/scan/stop не существует (есть только
       // /api/plm/process/stop для конвейера). Старый механизм — требует правки.
       var scanRoots = savedScanRoots(d);
       $('st-scan').onclick = function () {
@@ -1109,6 +1109,24 @@
     });
   }
 
+  // Этап 4: Река/Цветок — iframe-вкладки внутри окна PLM. Токен берётся из
+  // текущего окна PLM (URL/localStorage, тот же источник, что выше) и пробросится
+  // через ?token= — это обходит разные origin localStorage. Standalone-страницы не троганы.
+  function loadEmbed(m) {
+    var label = m === 'river' ? 'Река времени' : 'Цветок / Роза';
+    if (!TK) {
+      $('content').innerHTML = '<div class="embed-msg"><h3>' + esc(label) + ' — Токен не передан</h3>' +
+        '<p>Токен этого окна PLM берётся из <code>?token=</code> или localStorage. Здесь его нет: ' +
+        'войдите в пульт Агента и откройте PLM из него — пульт передаёт токен через <code>?token=</code>.</p>' +
+        '<a class="btn" href="/">Перейти ко входу (пульт)</a></div>';
+      return;
+    }
+    var page = m === 'river' ? '/ui/river.html' : '/ui/flower.html';
+    var src = page + '?embed=1&v=V251&token=' + encodeURIComponent(TK);
+    $('content').innerHTML = '<div class="embed-wrap"><iframe id="embed-' + m + '" data-embed="1" ' +
+      'src="' + src + '" title="' + esc(label) + '"></iframe></div>';
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -1126,6 +1144,7 @@
     else if (m === 'analogs') loadAnalogs();
     else if (m === 'logs') loadLogs();
     else if (m === 'settings') loadSettings();
+    else if (m === 'river' || m === 'flower') loadEmbed(m);
   }
 
   function preset(name) {

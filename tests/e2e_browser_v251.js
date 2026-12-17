@@ -19,6 +19,7 @@ const CHROME_CANDIDATES = [
 ].filter(Boolean);
 
 let jsErrors = [], httpFail = [], requests = 0;
+const reqType = new Map();
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 function chromePath() {
@@ -86,12 +87,17 @@ async function cdpReady() {
       jsErrors.push('console.error: ' + (m.params.args || []).map(String).join(' '));
     } else if (m.method === 'Log.entryAdded' && m.params.entry && m.params.entry.level === 'error') {
       jsErrors.push('log: ' + m.params.entry.text);
+    } else if (m.method === 'Network.requestWillBeSent') {
+      reqType.set(m.params.requestId, (m.params.type || '?') + '|' + ((m.params.request && m.params.request.url) || ''));
     } else if (m.method === 'Network.responseReceived') {
       requests++;
       const r = m.params.response || {};
       if (r.status >= 400) { httpFail.push(r.status + ' ' + r.url); }
     } else if (m.method === 'Network.loadingFailed') {
-      requests++; httpFail.push('FAIL ' + (m.params.errorText || '?') + ' ' + (m.params.url || ''));
+      const t = reqType.get(m.params.requestId) || '?|';
+      // SSE-стрим Реки закрывается намеренно при уходе с вкладки — это не упавший HTTP
+      if ((m.params.errorText || '') === 'net::ERR_ABORTED' && (t.split('|')[1] || '').indexOf('/api/river/stream') >= 0) { /* skip */ }
+      else { requests++; httpFail.push('FAIL ' + (m.params.errorText || '?') + ' ' + (m.params.url || t.split('|')[1] || '') + ' [' + t.split('|')[0] + ']'); }
     }
   });
 

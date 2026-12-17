@@ -97,9 +97,34 @@ check("bedPath" in river_js and 'class="bed"' in river_js,
 check("ext_poll" in river_py and "/api/ext/poll" in river_py,
       "V250: фильтр спама поллинга Chrome-моста в routes_river.py")
 
+# ── 1.2 Этап 4: Река/Цветок как iframe-вкладки окна PLM + проброс токена ──
+PLMUI = os.path.join(HOME, "ui", "plm")
+
+
+def _readplm(name):
+    try:
+        with open(os.path.join(PLMUI, name), encoding="utf-8") as f:
+            return f.read()
+    except Exception:
+        return ""
+
+
+plm_html, plm_js = _readplm("index.html"), _readplm("plm.js")
+check('data-mode="river"' in plm_html and 'data-mode="flower"' in plm_html,
+      "Этап 4: вкладки Река/Цветок в навигации PLM (#modes)")
+check("loadEmbed" in plm_js and "embed=1" in plm_js and
+      "/ui/river.html" in plm_js and "/ui/flower.html" in plm_js,
+      "Этап 4: setMode строит iframe embed=1 на standalone-страницы")
+check("encodeURIComponent(TK)" in plm_js and "token=" in plm_js,
+      "Этап 4: токен текущего окна PLM пробрасывается в URL iframe")
+check("Токен не передан" in plm_js and 'href="/"' in plm_js,
+      "Этап 4: нет токена — понятное сообщение со ссылкой на вход/пульт (не «ошибка по токену»)")
+
 # ── 2. Синтаксис JS (node --check) ──
 node = shutil.which("node")
 if node:
+    r = subprocess.run([node, "--check", os.path.join(PLMUI, "plm.js")], capture_output=True, text=True)
+    check(r.returncode == 0, "node --check plm.js", (r.stderr or "").strip()[:120])
     for js in ("river.js", "flower.js"):
         p = os.path.join(UI, js)
         r = subprocess.run([node, "--check", p], capture_output=True, text=True)
