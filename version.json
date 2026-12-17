@@ -2,7 +2,7 @@
  "version": "V252",
  "version_num": 252,
  "date": "17.12.2026",
- "notes": "V252: free factory viewing (registry PLM_PUBLIC_GET - GET view without agent token; admin keeps token gate + apply), plm_updater (version.json manifest sha256, autobackup settings/backup_update, post-check sha+compile, auto-rollback, plm_logger sublayer updater, POST apply-gate + status route, System Update block in Admin DB UI), mesh_builder fix - model name without version suffix and merged multi-VRML export, settings spec + update_target, stale v242 start-screen check synced to V251 fact, tests 55/55 green",
+ "notes": "V252: free factory viewing (registry PLM_PUBLIC_GET - GET view without agent token; admin keeps token gate + apply), plm_updater (version.json manifest sha256, autobackup settings/backup_update, post-check sha+compile utf-8-sig, auto-rollback incl. add-files, plm_logger sublayer updater, POST apply-gate + status route, System Update block in Admin DB UI), mesh_builder fix - model name without version suffix and merged multi-VRML export, settings spec + update_target, stale v242 start-screen check synced to V251 fact, tests 55/55 green",
  "schema_version": 12,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -53,7 +53,7 @@
   "mesh_codec.py": "48323ca448e6af110cf3e49e46c9a657a3938a56ec79003b30c97da084e11748",
   "mesh_builder.py": "bc78b1374a1cb22475a70c681adbc11a34d257a1de2948a821a72cc418c0a50a",
   "ui/plm/widget3d.js": "1f0b3e30f3ec8c7d468be326238ff8b728a6955446143012500162f480f1d0ae",
-  "plm_updater.py": "911a3f347f42e3e4fd4b911496f571318a9d2cb2fc8fa3340a4f7ada640e537e",
+  "plm_updater.py": "7b51056b30cb7e145d5abb72348297f847e50638d4cb4f028686eb146fc6052b",
   "plm_queries.py": "5927f4e7605bee2c0cb890d4ee629fbd4cac9626c2ad47b75f9e0f5a97b4d522",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
   "plm_build_links.py": "d7e82f8d6b14e04c870bbec8499bdf01f50f7232213f8b37c0b643cd844b97a9",

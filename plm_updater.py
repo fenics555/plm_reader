@@ -126,6 +126,8 @@ def apply(target=None, apply_flag=False, note="", source=None):
                 dst = os.path.join(backup, e["file"].replace("/", os.sep))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copy2(tp, dst)
+        if os.path.isfile(os.path.join(tgt, "version.json")):
+            shutil.copy2(os.path.join(tgt, "version.json"), os.path.join(backup, "version.json"))
         _log("update_backup", True, "backup=%s files=%d" % (backup, len(changed)), _t() - t0)
         steps.append("backup: %s" % backup)
 
@@ -153,7 +155,7 @@ def apply(target=None, apply_flag=False, note="", source=None):
         if e["file"].endswith(".py"):
             try:
                 with open(tp, "rb") as f:
-                    compile(f.read().decode("utf-8", "replace"), e["file"], "exec")
+                    compile(f.read().decode("utf-8-sig", "replace"), e["file"], "exec")
             except SyntaxError as ex:
                 problems.append("compile fail: %s: %s" % (e["file"], ex))
     if problems:
@@ -165,6 +167,12 @@ def apply(target=None, apply_flag=False, note="", source=None):
                 if os.path.isfile(bp):
                     shutil.copy2(bp, tp)
                     rolled += 1
+                elif e["action"] == "add":
+                    try:
+                        os.remove(tp)
+                        rolled += 1
+                    except OSError as ex:
+                        _log("update_rollback_item", False, "%s: %s" % (e["file"], ex), 0)
             src_vj = os.path.join(src, "version.json")
             if os.path.isfile(os.path.join(backup, "version.json")):
                 shutil.copy2(os.path.join(backup, "version.json"), os.path.join(tgt, "version.json"))
