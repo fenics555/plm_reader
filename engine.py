@@ -1898,6 +1898,19 @@ def _publish(draft, to_mirror=True):
             return None
     except Exception as _e:                      # noqa: BLE001
         log("publish: проверка links не удалась (%s) — продолжаю" % _e)
+    # 🔴 ГЕЙТ правила дисков (§4.2, дом флага `network_blocked` — engine.py:1158; раньше
+    # гейт был только в читалках/воркерах, напр. plm_web_api.py:108): публикация — только
+    # в локальную базу (`BASE_DIR`) или тестовую песочницу %TEMP%. Адресат вне
+    # (Z:/UNC, `D:\PTC\CREO-LOCAL-SETUP\TEMP\test_plm.db` из-за чужого TMPDIR) —
+    # честный ERROR в журнал и НИКАКОЙ попытки записи.
+    import tempfile
+    live = active_db()
+    _tmp_home = os.environ.get("TEMP") or tempfile.gettempdir()
+    if network_blocked(live) or not (
+            os.path.normcase(os.path.dirname(live)) == os.path.normcase(BASE_DIR)
+            or os.path.normcase(live).startswith(os.path.normcase(_tmp_home))):
+        log("publish: ERROR — адресат вне локальной базы (правило дисков): %s" % live, op="publish")
+        return None
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     d = _base_dir()
     os.makedirs(d, exist_ok=True)
