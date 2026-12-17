@@ -35,6 +35,8 @@ CODE_FILES = [
     "ui/plm/index.html", "ui/plm/plm.js", "ui/plm/plm.css",
     # V247: ультра-сжатая 3D-ячейка (int16+zlib-9) + построитель + WebGL-виджет
     "mesh_codec.py", "mesh_builder.py", "ui/plm/widget3d.js",
+    # V252: ШТАТНОЕ ОБНОВЛЕНИЕ УЗЛА — манифест+sha256, автобэкап, пост-проверка, автооткат.
+    "plm_updater.py",
     # V140: модули, вынесенные из сканера и достройка связей (БЕЗ них приезд engine.py
     # ломает инструмент: engine вызывает plm_queries -> ImportError).
     "plm_queries.py",                            # 19 построителей запросов (вынесены из engine)

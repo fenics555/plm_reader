@@ -73,10 +73,13 @@ check("/api/ui/settings" in uiset, "ui_settings.js зовёт /api/ui/settings")
 check(all(('id="uiset-' + x + '"') in idx for x in
           ("start", "hours", "limit", "refresh", "stream", "retention", "save")),
       "index.html: поля формы uiset-* (старт/глубина/частота/поток/retention)")
-check('value="river"' in idx and "Река времени" in idx, "стартовый экран по умолчанию — Река")
+# V251 (слово владельца 17.12.2026): Река/Роза — вкладки окна PLM, стартовый экран пульта —
+# обзор (устаревшее сохранённое значение river -> overview). Проверки сверены с фактом.
+check('value="overview"' in idx and "Река времени" in idx,
+      "стартовый экран по умолчанию — Обзор (Река — вкладка PLM)")
 check('data-tab="settings"' in idx, "есть вкладка Настройки")
-check("maybeStartScreen" in appjs and "/api/ui/settings" in appjs and "/ui/river.html" in appjs,
-      "app.js: авто-открытие стартового экрана (Река) по настройкам")
+check("maybeStartScreen" in appjs and "/api/ui/settings" in appjs and "'overview'" in appjs,
+      "app.js: авто-открытие стартового экрана по настройкам (fallback — Обзор)")
 
 # ── 2. Статика: вкладка «Логи» в /plm/ ──
 plm_idx = _read(os.path.join(PLM_UI, "index.html"))

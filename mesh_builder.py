@@ -189,6 +189,17 @@ def build(path, precise=False, raw=None):
     return None
 
 
+def merge_wrl(datas):
+    """Склеить несколько VRML (компоненты сборки) в одну сетку со смещением индексов."""
+    verts, faces, lines = [], [], []
+    for d in datas:
+        off = len(verts)
+        verts.extend(d["verts"])
+        faces.extend(tuple(i + off for i in f) for f in d.get("faces") or [])
+        lines.extend(tuple(i + off for i in ln) for ln in d.get("lines") or [])
+    return {"verts": verts, "faces": faces, "lines": lines, "source": "creo_vrml"}
+
+
 def build_via_creo(path):
     """Точный путь: ASCII-копия в %TEMP% на D:, `creo_export.bat vrml`, парсинг VRML. Z: не трогает."""
     if not os.path.isfile(CREO_EXPORT_BAT):
@@ -196,8 +207,9 @@ def build_via_creo(path):
     base = temp_base()
     out = os.path.join(base, "kilo", "mesh_creo")
     os.makedirs(out, exist_ok=True)
-    stem = os.path.splitext(os.path.basename(path))[0]
-    cp = os.path.join(out, stem + ".prt")
+    # V251-fix: имя для Creo — без суффикса версии (.asm.1 -> .asm), тип модели сохраняется
+    stem = re.sub(r"\.\d+$", "", os.path.basename(path))
+    cp = os.path.join(out, stem)
     try:
         shutil.copy2(path, cp)
     except OSError:
@@ -213,9 +225,15 @@ def build_via_creo(path):
     files = [os.path.join(out, f) for f in os.listdir(out) if f.lower().endswith(".wrl")]
     if not files:
         return None
-    newest = max(files, key=os.path.getmtime)
-    with open(newest, "r", encoding="utf-8", errors="replace") as f:
-        data = parse_wrl(f.read())
+    datas = []
+    for fp in sorted(files):
+        with open(fp, "r", encoding="utf-8", errors="replace") as f:
+            d = parse_wrl(f.read())
+        if d and d["verts"]:
+            datas.append(d)
+    if not datas:
+        return None
+    data = datas[0] if len(datas) == 1 else merge_wrl(datas)
     if data:
         data["source"] = "creo_vrml"
     return data

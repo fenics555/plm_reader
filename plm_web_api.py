@@ -1978,6 +1978,10 @@ def handle_get(handler, p, qs):
                                                 "errors_only": errors_only,
                                                 "retention_days": _LOG.retention_days(),
                                                 "count": len(rows), "rows": rows})
+        if p == "/api/plm/system/update/status":
+            # V252: сверка версии и sha256 по манифесту version.json (админ — по авторизации)
+            import plm_updater as _U
+            return auth.json_response(handler, _U.status())
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
         if p == "/api/plm/search":
@@ -2160,7 +2164,18 @@ def handle_post(handler, p, body):
             data = json.loads(body.decode("utf-8") or "{}") if body else {}
     except Exception as e:
         return auth.json_response(handler, {"ok": False, "error": "JSON: %s" % e}, 400)
+    if p == "/api/plm/system/update":
+        # V252: штатное обновление узла — только по авторизации и apply=true
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "обновление без apply=true"}, 403)
+        import plm_updater as _U
+        r = _U.apply(apply_flag=True, note=str(data.get("note") or "API"))
+        return auth.json_response(handler, r, 200 if r.get("ok") else 400)
     if p == "/api/plm/process/start":
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "запуск процесса без apply=true"}, 403)
         return auth.json_response(handler, process_start(
             roots=data.get("roots"), full=bool(data.get("full")),
             max_mb=data.get("max_mb") or 8, worker=bool(data.get("worker", True)),

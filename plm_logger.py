@@ -33,7 +33,7 @@ TOOLS_DIR = _H.TOOLS_DIR
 AGENT_DIR = _H.AGENT_DIR
 
 SUBLAYERS = ("db", "scanner", "worker", "bridge_api", "bridge_cli",
-             "bridge_http", "ui", "scheduler")
+             "bridge_http", "ui", "scheduler", "updater")
 LEVELS = ("ERROR", "WARN", "ACTION", "INFO")
 DEFAULT_RETENTION_DAYS = 7
 PROGRAM = "plm_reader"

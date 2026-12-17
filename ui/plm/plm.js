@@ -536,8 +536,16 @@
         '<div class="panel"><h3>Правила безопасности</h3>' +
         // Этап 2: формулировка сверена с _safe_roots (D:\ и Z:\ пропускаются, UNC — нет).
         '<p class="badge warn">Чтение Z:\\ — только с разрешения владельца · запись — только в локальную базу · UNC запрещён</p>' +
-        '<p style="color:var(--muted);font-size:12px">Разрешённые корни скана: D:\\ и Z:\\; UNC отбраковывается. Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
-        '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div></div>';
+         '<p style="color:var(--muted);font-size:12px">Разрешённые корни скана: D:\\ и Z:\\; UNC отбраковывается. Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
+         '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div>' +
+         // V252: блок «Обновление системы» — сверка версии и sha256 по version.json,
+         // автобэкап перед заменой, пост-проверка с автооткатом (plm_updater).
+         '<div class="panel"><h3>Обновление системы</h3>' +
+         '<dl class="kv"><dt>Версия узла</dt><dd id="upd-ver">—</dd>' +
+         '<dt>Манифест источника</dt><dd id="upd-src">—</dd></dl>' +
+         '<div class="btnrow"><button class="btn" id="adm-upd-check">Проверить (sha256)</button>' +
+         '<button class="btn primary" id="adm-upd-apply">Обновить (apply)</button></div>' +
+         '<pre id="upd-out">—</pre></div></div>';
       $('adm-diag').onclick = function () {
         api('/api/plm/worker/diagnose').then(function (x) { $('adm-out').textContent = JSON.stringify(x.data, null, 2); })
           .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
@@ -554,6 +562,26 @@
         api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots } })
           .then(function (x) { $('adm-out').textContent = x.msg || 'запущено'; })
           .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
+      };
+      function updStatus(note) {
+        api('/api/plm/system/update/status').then(function (u) {
+          if (!u.ok) { $('upd-out').textContent = 'ошибка: ' + u.error; return; }
+          $('upd-ver').textContent = (u.target_version || '?') + ' · цель: ' + (u.target || '');
+          $('upd-src').textContent = u.source_version + ' · изменено ' + (u.changed || []).length +
+            ' / ' + u.total + ' · к удалению ' + (u.remove || []).length;
+          $('upd-out').textContent = (u.changed || []).map(function (e) {
+            return e.action + ' ' + e.file;
+          }).join('\n') || 'файлы совпадают';
+          if (note) toast(note);
+        }).catch(function (e) { $('upd-out').textContent = 'ошибка: ' + e.message; });
+      }
+      updStatus('');
+      $('adm-upd-check').onclick = function () { updStatus('проверено'); };
+      $('adm-upd-apply').onclick = function () {
+        if (!confirm('Обновить узел по манифесту (apply=true, автобэкап перед заменой)?')) return;
+        api('/api/plm/system/update', { method: 'POST', body: { apply: true, note: 'UI' } })
+          .then(function (x) { $('upd-out').textContent = (x.steps || []).join('\n') || '—'; toast(x.ok ? 'обновлено' : 'ошибка: ' + x.error); })
+          .catch(function (e) { $('upd-out').textContent = 'ошибка: ' + e.message; });
       };
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
