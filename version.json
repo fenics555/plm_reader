@@ -2,7 +2,7 @@
  "version": "V252",
  "version_num": 252,
  "date": "17.12.2026",
- "notes": "V252 links switched to release repo fenics555/plm_reader (master)",
+ "notes": "V252 .gitignore +data/ (manifest resync)",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -32,7 +32,7 @@
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",
   "plm_reader_gui.bat": "db3374778c459580b30f32d66fd2252436b72f4980cd0f4f944eea3c27d8dfcb",
   "make_version_json.py": "62d606e4bc2feeb3a34eb6d3de345b77711c3d0274a937fd220f3b0d2ae2b12a",
-  ".gitignore": "4df6ab2bcedf4097b99655acc00584ec817b2282faf13a4f83291f2c93bfde0a",
+  ".gitignore": "0eadd31776a19be0dd46ca52330357433a995325a22513c090283d89233ebdba",
   "AGENTS.md": "9ca78184a442dc00748f0d46e33a85d606fc817b176cf145833d0bdf9a782d33",
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
