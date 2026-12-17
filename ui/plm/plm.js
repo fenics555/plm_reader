@@ -921,6 +921,13 @@
   // V251: списки путей — ключи реестра, которые рисуются многострочным полем в блоке
   // «ПУТИ / СПЕЦИАЛЬНЫЕ» (одиночные пути — обычное поле с фактическим значением).
   var ST_PATH_KEYS = ['scan_roots', 'exclude', 'db_mirror', 'template_folders', 'service_models'];
+  // Слово владельца 17.12.2026: редактируемые списки — заголовки блоков; сами значения только из реестра (d.entries).
+  var ST_LIST_SECS = [
+    ['scan_roots', 'data-sec="ПАПКИ СКАНИРОВАНИЯ"', 'ПАПКИ СКАНИРОВАНИЯ'],
+    ['exclude', 'data-sec="ПАПКИ ИСКЛЮЧЕНИЯ"', 'ПАПКИ ИСКЛЮЧЕНИЯ'],
+    ['allowed_roots', 'data-sec="РАЗРЕШЁННЫЕ КОРНИ"', 'РАЗРЕШЁННЫЕ КОРНИ'],
+  ];
+  var ST_LIST_KEYS = ST_LIST_SECS.map(function (p) { return p[0]; });
   function stVal(v) {
     if (Array.isArray(v)) return v.join(', ');
     if (typeof v === 'boolean') return v ? 'да' : 'нет';
@@ -956,7 +963,11 @@
     var t = row.dataset.type;
     if (t === 'bool') return inp.checked;
     if (t === 'int') return parseInt(inp.value || '0', 10);
-    if (t === 'list') return String(inp.value || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (t === 'list') {
+      var items = row.querySelector('.st-items');
+      if (items) return Array.prototype.map.call(items.querySelectorAll('.st-in'), function (i) { return String(i.value || '').trim(); }).filter(Boolean);
+      return inp ? String(inp.value || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean) : [];
+    }
     return String(inp.value || '');
   }
   function filterSt() {
@@ -977,6 +988,22 @@
   function savedScanRoots(d) {
     var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
     return Array.isArray(saved.value) ? saved.value.filter(function (x) { return String(x || '').trim(); }) : [];
+  }
+  // Строка списка (элемент значения ключа-массива) и блок-секция редактируемого списка.
+  function stItem(x) {
+    return '<div class="st-item"><input class="st-in st-path" type="text" value="' + esc(x) +
+      '" title="' + esc(x) + '"><button class="mini st-del" type="button">удалить</button></div>';
+  }
+  function stListBlock(e, secAttr, secName) {
+    var cur = Array.isArray(e.value) ? e.value : [];
+    var html = '<div class="st-sec" ' + secAttr + '><h4>' + esc(secName) + '</h4>';
+    html += '<div class="st-row st-list" data-key="' + esc(e.key) + '" data-type="list" data-sec="' + esc(secName) + '">' +
+      '<div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
+      ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span>' +
+      (e.effective_value && e.effective_value !== e.value ? ' <span class="st-eff">факт.: ' + esc(e.effective_value) + '</span>' : '') +
+      '</div><div class="st-items">' + cur.map(stItem).join('') +
+      '</div><button class="mini st-add" type="button">добавить</button></div></div>';
+    return html;
   }
   function pathsBlock(d) {
     var a = d.scan_roots_actual || {};
@@ -1017,21 +1044,27 @@
       var entries = d.entries || [];
       var groups = {}, order = [];
       entries.forEach(function (e) {
+        if (ST_LIST_KEYS.indexOf(e.key) >= 0) return;
         var g = (e.type === 'special' || e.group === 'ПУТИ') ? 'СПЕЦ' : e.group;
         if (!groups[g]) { groups[g] = []; order.push(g); }
         groups[g].push(e);
       });
       var orderFinal = order.filter(function (g) { return g !== 'СПЕЦ'; });
       orderFinal.push('СПЕЦ');
-      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'ПУТИ / СПЕЦИАЛЬНЫЕ' };
+      var byKey = {};
+      entries.forEach(function (e) { byKey[e.key] = e; });
+      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ' };
       var html = '<div class="st-panel"><div class="st-bar">' +
         '<input id="st-search" type="search" placeholder="поиск по ключу или описанию…">' +
         '<button class="mini" id="st-save">Сохранить</button>' +
         '<button class="mini" id="st-resetall">Сбросить к умолчанию</button>' +
         '<span class="sub" id="st-count">—</span></div>';
+      ST_LIST_SECS.forEach(function (p) {
+        if (byKey[p[0]]) html += stListBlock(byKey[p[0]], p[1], p[2]);
+      });
       html += pathsBlock(d);
       orderFinal.forEach(function (g) {
-        html += '<div class="st-sec" data-sec="' + esc(g) + '"><h4>' + esc(gname[g] || g) + '</h4>';
+        html += '<div class="st-sec" data-sec="' + esc(gname[g] || g) + '"><h4>' + esc(gname[g] || g) + '</h4>';
         groups[g].forEach(function (e) {
           html += '<div class="st-row" data-key="' + esc(e.key) + '" data-type="' + esc(e.type) +
             '" data-sec="' + esc(g) + '"><div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
@@ -1046,6 +1079,26 @@
       $('content').innerHTML = html;
       document.querySelectorAll('.st-row .st-in').forEach(function (inp) {
         inp.addEventListener('change', function () { inp.closest('.st-row').classList.add('mod'); });
+      });
+      // Добавить/удалить — меняют значение ключа (массив) и помечают строку mod;
+      // отдельного API нет — сохранение идёт тем же POST /api/plm/settings (apply=true).
+      document.querySelectorAll('.st-list .st-add').forEach(function (btn) {
+        btn.onclick = function () {
+          var row = btn.closest('.st-row');
+          var wrap = row.querySelector('.st-items');
+          wrap.insertAdjacentHTML('beforeend', stItem(''));
+          row.classList.add('mod');
+          var inp = wrap.lastElementChild.querySelector('.st-in');
+          inp.addEventListener('change', function () { row.classList.add('mod'); });
+          inp.focus();
+        };
+      });
+      document.querySelectorAll('.st-list .st-del').forEach(function (btn) {
+        btn.onclick = function () {
+          var row = btn.closest('.st-row');
+          btn.closest('.st-item').remove();
+          row.classList.add('mod');
+        };
       });
       $('st-search').addEventListener('input', filterSt);
       $('st-save').onclick = function () {

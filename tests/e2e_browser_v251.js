@@ -161,6 +161,25 @@ async function cdpReady() {
     if (jsErrors.length > before) { console.log('FAIL PLM-режим ' + mode); bad++; }
     else { console.log('OK   PLM-режим ' + mode); }
   }
+  // V252: вкладка «Настройки» — три блока-секции + добавить/удалить (без сохранения, POST не дёргается).
+  const stTab = await evaluate("(function(){ var b = document.querySelector('#modes .mode[data-mode=\"settings\"]'); if (!b) return 'нет вкладки settings'; b.click(); return 'ok'; })()");
+  if (stTab !== 'ok') { console.log('FAIL settings: ' + stTab); bad++; }
+  else {
+    await sleep(SETTLE);
+    const stChk = await evaluate("(function(){ var tk = new URLSearchParams(location.search).get('token') || ''; " +
+      "return fetch('/api/plm/settings', { headers: { 'X-Token': tk } }).then(function (r) { return r.json(); }).then(function (j) { " +
+      "var keys = (j.entries || []).map(function (e) { return e.key; }); " +
+      "var secs = Array.prototype.map.call(document.querySelectorAll('.st-sec[data-sec]'), function (e) { return e.getAttribute('data-sec'); }); " +
+      "var need = { 'scan_roots': 'ПАПКИ СКАНИРОВАНИЯ', 'exclude': 'ПАПКИ ИСКЛЮЧЕНИЯ', 'allowed_roots': 'РАЗРЕШЁННЫЕ КОРНИ' }; " +
+      "var bad = [], sk = []; Object.keys(need).forEach(function (k) { if (keys.indexOf(k) >= 0) { if (secs.indexOf(need[k]) < 0) bad.push('блок ' + need[k] + ' не отрендерен при ключе в реестре'); } else { sk.push(k + ': нет в живом реестре (процесс старше правки)'); } }); " +
+      "if (secs.indexOf('ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ') < 0) bad.push('нет блока ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ'); " +
+      "return (bad.length ? 'FAIL: ' + bad.join(' | ') : 'OK') + (sk.length ? ' | SKIP ' + sk.join(', ') : '') + ' | блоки: ' + secs.join(' | '); }).catch(function (e) { return 'FAIL: ' + e.message; }); })()");
+    console.log('settings блоки: ' + stChk);
+    if (String(stChk).indexOf('FAIL') === 0) bad++;
+    const ops = await evaluate("(function(){ var s = document.querySelector('[data-sec=\"ПАПКИ ИСКЛЮЧЕНИЯ\"]'); if (!s) return 'skip: блока нет'; var row = s.querySelector('.st-row'); var a = s.querySelector('.st-add'); if (!a) return 'FAIL: нет кнопки добавить'; a.click(); if (!row.classList.contains('mod')) return 'FAIL: добавить не помечает строку'; var d = s.querySelector('.st-del'); if (!d) return 'FAIL: нет кнопки удалить'; d.click(); if (!row.classList.contains('mod')) return 'FAIL: удалить не помечает строку'; return 'OK: add/remove без POST'; })()");
+    console.log('settings add/remove: ' + ops);
+    if (String(ops).indexOf('FAIL') === 0) bad++;
+  }
   // Этап 3: граф — сверка DOM-рёбер с легендой (цвет=канал, штрих=статус,
   // per-color маркеры, кубический Bézier, tooltip с qty). Проверка, а не подгонка.
   const gEl = await evaluate("document.querySelector('#modes .mode[data-mode=\"graph\"]')");

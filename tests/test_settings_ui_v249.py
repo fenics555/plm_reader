@@ -141,6 +141,26 @@ check(all("effective_value" in e for e in reg.get("entries", []) if e["type"] ==
 check(eff.get("db_dir") == S.DATA_DIR and eff.get("purge_backup_dir") == os.path.join(S.DATA_DIR, "_purge_backup"),
       "V250: фактические пути при пустом special (автоопределение)", str(eff.get("db_dir")))
 
+# ── 1.2. V252: редактируемые блоки списков (данные — только из реестра d.entries) ──
+for sec in ("ПАПКИ СКАНИРОВАНИЯ", "ПАПКИ ИСКЛЮЧЕНИЯ", "РАЗРЕШЁННЫЕ КОРНИ"):
+    check(('data-sec="' + sec) in js, "V252: блок data-sec «%s»" % sec)
+check("'ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ'" in js, "V252: блок «ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ»")
+check("function stListBlock" in js and "var ST_LIST_SECS = [" in js,
+      "V252: блоки собираются функцией stListBlock из ST_LIST_SECS")
+check("st-add" in js and "st-del" in js and ">добавить<" in js and ">удалить<" in js,
+      "V252: кнопки добавить/удалить (st-add/st-del)")
+check(".st-list" in js and ".st-items" in js and ".st-item" in js,
+      "V252: разметка списка (.st-list/.st-items/.st-item)")
+check(".st-item" in css, "V252: plm.css — стили элементов списка (.st-item)")
+check("insertAdjacentHTML" in js and "classList.add('mod')" in js,
+      "V252: добавить/удалить — изменение значения ключа (массив) без нового роута")
+check("values[row.dataset.key]" in js and ".st-row.mod" in js,
+      "V252: сохранение — только изменённые ключи (.st-row.mod), тем же POST apply=true")
+check("byKey" in js and "d.entries" in js and "Z:\\PTC" not in js and "^[DdZz]:" not in js,
+      "V252: UI без собственных списков папок/корней — только реестр (d.entries)")
+check("st-items" in js.split("function stInputValue")[1][:500],
+      "V252: stInputValue читает список из элементов (.st-items)")
+
 r1 = S.update_settings({"show_limit": "abc"}, path=spath)
 check((not r1.get("ok")) and "не число" in (r1.get("error") or ""),
       "валидация: не-число отклонено", r1.get("error", ""))
@@ -167,6 +187,13 @@ saved2 = json.load(open(spath, encoding="utf-8"))
 check(r5.get("ok") and saved2.get("show_limit") == S.DEFAULT_SETTINGS.get("show_limit") and
       saved2.get("param_glue") == S.DEFAULT_SETTINGS.get("param_glue"),
       "reset: значения вернулись к дефолту", str(r5.get("changed"))[:120])
+
+# V252: добавить/удалить элемента списка = новое значение ключа-массива (тот же путь, без отдельного API)
+r6 = S.update_settings({"exclude": ["build", "tmp"], "allowed_roots": ["D:"]}, path=spath)
+saved3 = json.load(open(spath, encoding="utf-8"))
+check(r6.get("ok") and saved3.get("exclude") == ["build", "tmp"] and saved3.get("allowed_roots") == ["D:"],
+      "V252: элемент списка — изменение значения ключа (массив) через update_settings",
+      str(r6.get("changed"))[:120])
 
 # ── 3. Живые ручки 8765 (не пишут боевой файл: только GET и отклонённые POST) ──
 tk = ""
