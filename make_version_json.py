@@ -35,6 +35,10 @@ CODE_FILES = [
     "ui/plm/index.html", "ui/plm/plm.js", "ui/plm/plm.css",
     # V247: ультра-сжатая 3D-ячейка (int16+zlib-9) + построитель + WebGL-виджет
     "mesh_codec.py", "mesh_builder.py", "ui/plm/widget3d.js",
+    # V252: runtime-модулы дома путей и журнала — без них узел не стартует (V242/V243).
+    "plm_home.py",
+    "plm_logger.py",
+    "plm_scheduler.py",
     # V252: ШТАТНОЕ ОБНОВЛЕНИЕ УЗЛА — манифест+sha256, автобэкап, пост-проверка, автооткат.
     "plm_updater.py",
     # V140: модули, вынесенные из сканера и достройка связей (БЕЗ них приезд engine.py
