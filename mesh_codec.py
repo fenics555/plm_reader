@@ -17,6 +17,7 @@ import struct
 import zlib
 
 MAGIC = b"S3D1"
+MAGIC2 = b"S3D2"   # цветной заголовок: RGB 3 байта на грань внутри zlib-потока
 FLAG_Q16 = 1   # int16 bbox-квантование
 FLAG_F32 = 2   # float32 (габарит > порога точности)
 ACC_LIMIT_MM = 1310.0
@@ -64,21 +65,27 @@ def _bbox(verts):
     return mins, maxs
 
 
-def encode(verts, faces=None, lines=None):
-    """Сжать сетку (verts=[(x,y,z)], faces=[(i,j,k)], lines=[[i,...]]) в байты .s3d."""
+def encode(verts, faces=None, lines=None, colors=None):
+    """Сжать сетку (verts=[(x,y,z)], faces=[(i,j,k)], lines=[[i,...]]) в байты .s3d.
+
+    colors=[(r,g,b)] — по одному RGB на грань: магия S3D2 (3 байта/грань в payload).
+    Без colors — обратная совместимость S3D1."""
     if not verts:
         raise ValueError("пустая сетка")
     faces = faces or []
     lines = lines or []
+    colors = colors or []
     mins, maxs = _bbox(verts)
     span = [maxs[a] - mins[a] for a in range(3)]
     use_f32 = any(accuracy_mm(s) >= 0.01 for s in span)
     flag = FLAG_F32 if use_f32 else FLAG_Q16
 
-    head = bytearray(MAGIC)
+    head = bytearray(MAGIC2 if colors else MAGIC)
     head.append(flag)
     head += F6(*mins, *span)
     head += _varint(len(verts)) + _varint(len(faces)) + _varint(len(lines))
+    if colors:
+        head += _varint(len(colors))
 
     body = bytearray()
     if use_f32:
@@ -99,14 +106,20 @@ def encode(verts, faces=None, lines=None):
         body += _varint(len(ln))
         for i in ln:
             body += _varint(i)
+    for c in colors:
+        body += bytes((max(0, min(255, int(c[0]))), max(0, min(255, int(c[1]))),
+                       max(0, min(255, int(c[2])))))
 
     return bytes(head) + zlib.compress(bytes(body), 9)
 
 
 def decode(blob):
-    """Разобрать .s3d в dict: bbox, verts, faces, lines, flag, size."""
-    if not blob or blob[:4] != MAGIC:
-        raise ValueError("не .s3d: нет магии S3D1")
+    """Разобрать .s3d в dict: bbox, verts, faces, lines, colors, flag, size.
+
+    Читает S3D1 (без цветов) и S3D2 (RGB на грань) — полная обратная совместимость."""
+    if not blob or blob[:4] not in (MAGIC, MAGIC2):
+        raise ValueError("не .s3d: нет магии S3D1/S3D2")
+    colored = blob[:4] == MAGIC2
     flag = blob[4]
     if flag not in (FLAG_Q16, FLAG_F32):
         raise ValueError("неизвестный флаг кодека: %d" % flag)
@@ -116,6 +129,9 @@ def decode(blob):
     n_verts, i = _varlen(head, 24)
     n_faces, i = _varlen(head, i)
     n_lines, i = _varlen(head, i)
+    n_colors = 0
+    if colored:
+        n_colors, i = _varlen(head, i)
     body = zlib.decompress(head[i:])
 
     verts = []
@@ -150,8 +166,13 @@ def decode(blob):
             ln.append(idx)
         lines.append(tuple(ln))
 
+    colors = []
+    for _ in range(n_colors):
+        colors.append(tuple(body[p:p + 3]))
+        p += 3
+
     return {"flag": flag,
             "bbox": (tuple(mins), tuple(mins[a] + span[a] for a in range(3))),
             "n_verts": n_verts, "n_faces": n_faces, "n_lines": n_lines,
-            "verts": verts, "faces": faces, "lines": lines,
+            "verts": verts, "faces": faces, "lines": lines, "colors": colors,
             "size": len(blob)}

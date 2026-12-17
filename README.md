@@ -145,7 +145,7 @@ V236: `rules-list` (read), `rules-preview` (read), `rules-check` (read), `analog
   на Z/Гит падает с `SHA-256 mismatch: [engine.py, plm_api_adapter.py]`. В окне PLM есть кнопка
   **«Манифест version.json»** с текущими `version/schema/files`; pre-push автоматически зовёт
   `--verify` и блокирует push при расхождении.
-- Релизный репозиторий — `fenics555/creo-agent`. Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
+- Релизный репозиторий — `fenics555/plm_reader` (ветка `master`, вынос из `creo-agent` 17.12.2026). Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
   не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
 - Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
   `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+): тест 6 — миграция

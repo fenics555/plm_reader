@@ -208,8 +208,8 @@ MASS: 7 · PRO_MP_MASS: 4 · PRO_MP_VOLUME: 4 · PRO_MP_AREA: 4
 > «СКАНЕР ОДИН, читает всё что может в лоб и пишет в ЕДИНУЮ БАЗУ…»), **§5.1** разбор таблиц-«блоков»,
 > **§5.2** хранение/архивы/превью, **§5.3** долги. Первоначальная ревизия: **23.10.2026** (Cline).
 > Статус инструмента: **V140** (`APP_VERSION` в `plm_reader.py`),
-> `PARSER_TAG = "p26"` (`engine.py`, стр. 542 — поднят за V139/V140), автообновление по GitHub `fenics555/creo-agent`
-> (`agent/plm_reader/`).
+> `PARSER_TAG = "p26"` (`engine.py`, стр. 542 — поднят за V139/V140), автообновление по GitHub `fenics555/plm_reader`
+> (корень репозитория, ветка `master`; до 17.12.2026 — папка `agent/plm_reader/` в `creo-agent`).
 
 ## ⚖️ ГЛАВНОЕ ПРАВИЛО ЧТЕНИЯ ЭТОГО ДОКУМЕНТА (слово владельца, 23.10.2026)
 
@@ -660,8 +660,8 @@ FamilyInf → Sld_FamilyInfo
   интернета → нет панели). Если делать — только локальная копия библиотеки или чистый SVG/Canvas.
 
 ### 3.2. Автообновление через GitHub (живая конструкция V99)
-- Репозиторий `fenics555/creo-agent`, папка `agent/plm_reader/` (`engine.py`: `UPDATE_REPO` — стр. 2197,
-  `UPDATE_API` — стр. 2199).
+- Репозиторий `fenics555/plm_reader` (ветка `master`), корень репозитория — вынос из `creo-agent` 17.12.2026
+  (`engine.py`: `UPDATE_REPO` — стр. 3886, `UPDATE_API` — стр. 3888).
 - Кнопка зовёт `engine.check_updates()` (`engine.py` стр. 2213): манифест через **API**
   (`application/vnd.github.raw`), `raw`/CDN — резерв; сравниваются **номера** `version_num`.
 - `engine.sync_by_manifest(files)` (стр. 2291): качает файлы манифеста, сверяет **SHA256**

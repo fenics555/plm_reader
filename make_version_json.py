@@ -197,9 +197,9 @@ def main():
         "notes": (sys.argv[1] if len(sys.argv) > 1 else "").strip(),
         # 🔴 V160: КАКАЯ СХЕМА БД НУЖНА этой версии (обновление вызовет migrate()).
         "schema_version": current_schema_version(),
-        # 🔴 V225 (владелец, 09.12.2026): целевой репозиторий релиза — fenics555/creo-agent
-        # (совпадает с UPDATE_REPO/UPDATE_API в engine.py; пуш релиза — только туда).
-        "repo": "fenics555/creo-agent",
+        # 🔴 V225 (владелец, 09.12.2026): целевой репозиторий релиза — fenics555/plm_reader
+        # (вынос из creo-agent 17.12.2026; совпадает с UPDATE_REPO/UPDATE_API в engine.py; пуш релиза — только туда).
+        "repo": "fenics555/plm_reader",
         # 🔴 V160: НАКОПИТЕЛЬНЫЙ список устаревших файлов — удаляются при обновлении
         # (любое расширение, а не только .py/.bat/.md).
         "remove": sorted(set(REMOVED_FILES)),

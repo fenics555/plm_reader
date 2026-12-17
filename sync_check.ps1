@@ -1,5 +1,5 @@
 # sync_check.ps1 - compare code between main tool and shared working copy
-$src = "D:\AI\tools\agent\plm_reader"
+$src = "D:\AI\tools\plm_reader"
 $dst = "Z:\PTC\CREO-START\plm_reader"
 $excludeDirs = @("db", "settings", "__pycache__")
 

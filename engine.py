@@ -3883,9 +3883,9 @@ def do_changes(n):
 
 
 # --- АВТООБНОВЛЕНИЕ ЧЕРЕЗ РЕПОЗИТОРИЙ (V31) ---
-UPDATE_REPO = "https://raw.githubusercontent.com/fenics555/creo-agent/master/agent/plm_reader/"
+UPDATE_REPO = "https://raw.githubusercontent.com/fenics555/plm_reader/master/"
 UPDATE_MANIFEST = UPDATE_REPO + "version.json"
-UPDATE_API = "https://api.github.com/repos/fenics555/creo-agent/contents/agent/plm_reader/"
+UPDATE_API = "https://api.github.com/repos/fenics555/plm_reader/contents/"
 UPDATE_REF = "?ref=master"
 BACKUP_UPDATE_DIR = os.path.join(HERE, "settings", "backup_update")
 UPDATE_KEEP = 3

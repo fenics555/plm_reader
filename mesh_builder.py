@@ -49,11 +49,8 @@ def sha256_file(path):
 
 
 def temp_base():
-    """Локальный `%TEMP%` на `D:`; если TEMP не на D: — тестовая папка дома."""
-    t = tempfile.gettempdir()
-    if os.path.splitdrive(t)[0].upper() != "D:":
-        t = r"D:\AI\PROBA\mesh_build"
-    return t
+    """Единственное временное место — строго `D:\\AI\\tmp` (слово владельца 17.12.2026)."""
+    return r"D:\AI\tmp"
 
 
 def find_sidecar(path):
@@ -88,14 +85,94 @@ def _group(text, name, open_ch="[", close_ch="]"):
     return text[i:j - 1]
 
 
+def _strip_comments(text):
+    """V253: снять VRML-комментарии `#...` до конца строки (вне кавычек)."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = text.find('"', i + 1)
+            if j < 0:
+                out.append(text[i:])
+                break
+            out.append(text[i:j + 1])
+            i = j + 1
+        elif ch == "#":
+            j = text.find("\n", i)
+            if j < 0:
+                break
+            i = j
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+DEFAULT_RGB = (122, 138, 153)   # дефолтный сталь: (0.48, 0.54, 0.60)
+
+
+def _rgb(vals):
+    return tuple(max(0, min(255, int(round(v * 255.0)))) for v in vals[:3])
+
+
+def _material_rgb(content, defs):
+    """S3D2-цвет грани: `Material { diffuseColor R G B }`, DEF/USE Color."""
+    m = re.search(r"\bdiffuseColor\s*(?:DEF\s+(\S+)\s+Color\s*\{([^}]*)\}|USE\s+(\S+)|((?:\s+" +
+                  _NUM + r"){3}))", content)
+    if not m:
+        return DEFAULT_RGB
+    if m.group(2):
+        return _rgb(_nums(m.group(2)))
+    if m.group(3):
+        ref = defs.get(m.group(3))
+        return _rgb(_nums(ref[1])) if ref and ref[0] == "Color" else DEFAULT_RGB
+    return _rgb(_nums(m.group(4)))
+
+
+def _resolve_color(target, defs):
+    ref = defs.get(target)
+    if not ref:
+        return DEFAULT_RGB
+    if ref[0] == "Material":
+        return _material_rgb(ref[1], defs)
+    if ref[0] == "Appearance":
+        for d2, n2, c2 in _vrml_nodes(_strip_comments(ref[1])):
+            if n2 == "Material":
+                return _material_rgb(c2, defs)
+    return DEFAULT_RGB
+
+
+def _ifs_color(content, defs, fallback):
+    """Материал конкретного IFS: inline DEF или USE (или colorIndex-наследник поля material)."""
+    m = re.search(r"\bmaterial\s+(?:DEF\s+(\S+)\s+)?(?:Material\s*\{([^}]*)\}|USE\s+(\S+))", content)
+    if m and (m.group(2) or m.group(3)):
+        return _rgb(_nums(m.group(2))) if m.group(2) else _resolve_color(m.group(3), defs)
+    m = re.search(r"\bappearance\s+(?:DEF\s+(\S+)\s+)?(?:Appearance\s*\{([^}]*)\}|USE\s+(\S+))", content)
+    if m and (m.group(2) or m.group(3)):
+        if m.group(2):
+            for d2, n2, c2 in _vrml_nodes(_strip_comments(m.group(2))):
+                if n2 == "Material":
+                    return _material_rgb(c2, defs)
+        else:
+            return _resolve_color(m.group(3), defs)
+    return fallback
+
+
+_NODE_RE = re.compile(r"\b(?:DEF\s+(\S+)\s+)?(?:USE\s+(\S+)|([A-Za-z][A-Za-z0-9_]*)\s*\{)")
+
+
 def _vrml_nodes(text):
-    """(DEF-имя, имя узла, содержимое) для каждого `NAME { ... }` текущего уровня."""
-    out, i = [], 0
-    while True:
-        m = re.search(r"(?:DEF\s+(\S+)\s+)?([A-Za-z][A-Za-z0-9_]*)\s*\{", text[i:])
+    """V253: узлы текущего уровня: (DEF-имя, имя узла, содержимое); ссылка USE -> (None, 'USE', имя)."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        m = _NODE_RE.search(text, i)
         if not m:
             break
-        j = i + m.end()
+        j = m.end()
+        if m.group(2):
+            out.append((m.group(1), "USE", m.group(2)))
+            i = j
+            continue
         depth, k = 1, j
         while k < len(text) and depth:
             if text[k] == "{":
@@ -103,7 +180,7 @@ def _vrml_nodes(text):
             elif text[k] == "}":
                 depth -= 1
             k += 1
-        out.append((m.group(1), m.group(2), text[j:k - 1]))
+        out.append((m.group(1), m.group(3), text[j:k - 1]))
         i = k
     return out
 
@@ -130,7 +207,7 @@ def _rot3(vals):
 
 
 def _mul3(a, b):
-    return tuple(sum(a[r * 3 + k] * b[k * c] for k in range(3))
+    return tuple(sum(a[r * 3 + k] * b[k * 3 + c] for k in range(3))
                  for r in range(3) for c in range(3))
 
 
@@ -140,89 +217,129 @@ def _apply(m3, tr, p):
                  for r in range(3))
 
 
-def _wrl_walk(text, base_dir, seen, m3, tr, out, coords):
-    for dname, name, content in _vrml_nodes(text):
-        if name == "Coordinate":
-            pts = _nums(_group(content, "point"))
-            if len(pts) >= 3:
-                start = len(out["verts"])
-                for k in range(0, len(pts) - 2, 3):
-                    out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
-                block = (start, len(pts) // 3)
-                coords[dname or None] = block
-                if coords.get(None) is None:
-                    coords[None] = block      # глобальный Coordinate файла (на него ссылаются IFS без coord)
-        elif name == "Transform":
-            rot = _mul3(m3, _rot3(_scalar(content, "rotation")))
-            sc = _scalar(content, "scale") or [1.0]
-            if len(sc) == 1:
-                sc = [sc[0]] * 3
-            sm = tuple(rot[r * 3 + c] * sc[c] for r in range(3) for c in range(3))
-            tv = _scalar(content, "translation") or [0.0, 0.0, 0.0]
-            nt = tuple(sum(m3[r * 3 + c] * tv[c] for c in range(3)) + tr[r] for r in range(3))
-            _wrl_walk(_group(content, "children") or content, base_dir, seen, sm, nt, out, coords)
-        elif name == "Inline":
-            for u in re.findall(r'"([^"]+)"', _group(content, "url") or content):
-                fp = os.path.join(base_dir, u) if base_dir else None
-                if not fp or not os.path.isfile(fp) or fp in seen:
-                    continue
-                # один и тот же .wrl может быть инстансирован несколько раз (разные Transform):
-                # seen — цепочка рекурсии (защита от цикла), а не глобальное «уже прочитано»
-                with open(fp, "r", encoding="utf-8", errors="replace") as f:
-                    _wrl_walk(f.read(), base_dir, seen | {fp}, m3, tr, out, dict(coords))
-        elif name in ("IndexedFaceSet", "IndexedLineSet"):
-            ci = [int(float(x)) for x in _nums(_group(content, "coordIndex"))]
-            if not ci:
+def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard, col=None):
+    if col is None:
+        col = DEFAULT_RGB
+    if name == "USE":
+        ref = defs.get(content)
+        if not ref or content in guard:
+            return col
+        if ref[0] in ("Material", "Appearance"):
+            col = _resolve_color(content, defs)
+        return _wrl_node(content, ref[0], ref[1], base_dir, seen, m3, tr, out, coords, defs,
+                         guard | {content}, col)
+    if dname:
+        defs[dname] = (name, content)
+    if name in ("Material", "Appearance"):
+        for d2, n2, c2 in _vrml_nodes(content):
+            if d2:
+                defs[d2] = (n2, c2)
+        return _resolve_color(dname, defs) if dname else _material_rgb(content, defs)
+    if name == "Coordinate":
+        if dname and dname in coords:
+            return col                       # DEF уже выдан — USE переиспользует блок
+        pts = _nums(_group(content, "point"))
+        if len(pts) >= 3:
+            start = len(out["verts"])
+            for k in range(0, len(pts) - 2, 3):
+                out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
+            block = (start, len(pts) // 3)
+            coords[dname or None] = block
+            if coords.get(None) is None:
+                coords[None] = block      # глобальный Coordinate файла (на него ссылаются IFS без coord)
+        return col
+    elif name == "Transform":
+        rot = _mul3(m3, _rot3(_scalar(content, "rotation")))
+        sc = _scalar(content, "scale") or [1.0]
+        if len(sc) == 1:
+            sc = [sc[0]] * 3
+        sm = tuple(rot[r * 3 + c] * sc[c] for r in range(3) for c in range(3))
+        tv = _scalar(content, "translation") or [0.0, 0.0, 0.0]
+        nt = tuple(sum(m3[r * 3 + c] * tv[c] for c in range(3)) + tr[r] for r in range(3))
+        return _wrl_walk(_group(content, "children") or content, base_dir, seen, sm, nt, out,
+                         coords, defs, guard, col)
+    elif name in ("Group", "Switch", "Collision", "Anchor", "Billboard"):
+        return _wrl_walk(_group(content, "children") or content, base_dir, seen, m3, tr, out,
+                         coords, defs, guard, col)
+    elif name == "Inline":
+        for u in re.findall(r'"([^"]+)"', _group(content, "url") or content):
+            fp = os.path.join(base_dir, u) if base_dir else None
+            if not fp or not os.path.isfile(fp) or fp in seen:
                 continue
-            # Coordinate может быть вложена в первый IFS (`coordinate DEF FaceC Coordinate { point [...] }`)
-            cnode = re.search(r"(?:DEF\s+(\S+)\s+)?Coordinate\s*\{([^}]*)\}", content)
-            key, pts = (cnode.group(1), _nums(cnode.group(2))) if cnode else (None, [])
-            if key is None:
-                ref = re.search(r"\bcoord\s+(?:DEF\s+(\S+))?", content)
-                key = ref.group(1) if ref else None
-            block = coords.get(key) or coords.get(None)
-            if block is None:
-                pts = pts or _nums(_group(content, "point"))
-                if len(pts) < 3:
-                    continue
-                block = (len(out["verts"]), len(pts) // 3)
-                for k in range(0, len(pts) - 2, 3):
-                    out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
-                coords[key or None] = block
-                if coords.get(None) is None:
-                    coords[None] = block
-            start, count = block
-            groups, g = [], []
-            for tok in ci:
-                if tok == -1:                      # -1 — разделитель групп (не индекс)
-                    if g:
-                        groups.append(g)
-                    g = []
-                elif 0 <= tok < count:
-                    g.append(tok)
-            if g:
-                groups.append(g)
-            if name == "IndexedLineSet":
-                for g in groups:
-                    if len(g) > 1:
-                        out["lines"].append(tuple(start + i for i in g))
-            else:
-                for g in groups:
-                    for k in range(2, len(g)):
-                        out["faces"].append((start + g[0], start + g[k - 1], start + g[k]))
+            # один и тот же .wrl может быть инстансирован несколько раз (разные Transform):
+            # seen — цепочка рекурсии (защита от цикла), а не глобальное «уже прочитано»
+            with open(fp, "r", encoding="utf-8", errors="replace") as f:
+                col = _wrl_walk(f.read(), base_dir, seen | {fp}, m3, tr, out, dict(coords),
+                                dict(defs), guard, col)
+        return col
+    elif name in ("IndexedFaceSet", "IndexedLineSet"):
+        ci = [int(float(x)) for x in _nums(_group(content, "coordIndex"))]
+        if not ci:
+            return col
+        col = _ifs_color(content, defs, col)
+        # Coordinate может быть вложена в первый IFS (`coordinate DEF FaceC Coordinate { point [...] }`)
+        cnode = re.search(r"(?:DEF\s+(\S+)\s+)?Coordinate\s*\{([^}]*)\}", content)
+        key, pts = (cnode.group(1), _nums(cnode.group(2))) if cnode else (None, [])
+        if key is None:
+            ref = re.search(r"\bcoord\s+(?:DEF\s+(\S+)|USE\s+(\S+)|(\S+))", content)
+            key = next((g for g in ref.groups() if g), None) if ref else None
+        block = coords.get(key) or coords.get(None)
+        if block is None:
+            pts = pts or _nums(_group(content, "point"))
+            if len(pts) < 3:
+                return col
+            block = (len(out["verts"]), len(pts) // 3)
+            for k in range(0, len(pts) - 2, 3):
+                out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
+            coords[key or None] = block
+            if coords.get(None) is None:
+                coords[None] = block
+        start, count = block
+        groups, g = [], []
+        for tok in ci:
+            if tok == -1:                      # -1 — разделитель групп (не индекс)
+                if g:
+                    groups.append(g)
+                g = []
+            elif 0 <= tok < count:
+                g.append(tok)
+        if g:
+            groups.append(g)
+        if name == "IndexedLineSet":
+            for g in groups:
+                if len(g) > 1:
+                    out["lines"].append(tuple(start + i for i in g))
         else:
-            _wrl_walk(content, base_dir, seen, m3, tr, out, coords)
+            colors = out.setdefault("colors", [])
+            for g in groups:
+                for k in range(2, len(g)):
+                    out["faces"].append((start + g[0], start + g[k - 1], start + g[k]))
+                    colors.append(col)
+        return col
+    else:
+        return _wrl_walk(content, base_dir, seen, m3, tr, out, coords, defs, guard, col)
 
 
-def parse_wrl(text, base_dir=None, seen=None):
+def _wrl_walk(text, base_dir, seen, m3, tr, out, coords, defs, guard=frozenset(), col=None):
+    if col is None:
+        col = DEFAULT_RGB
+    text = _strip_comments(text)
+    for dname, name, content in _vrml_nodes(text):
+        # field `appearance/material` действует на последующие sibling-узлы того же уровня
+        col = _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard, col)
+    return col
+
+
+def parse_wrl(text, base_dir=None, seen=None, defs=None):
     """VRML97: point[...] -> вершины; coordIndex[...] (-1 группы) -> грани (fan-triangulation).
 
     V252-fix (склейка сборки): читаются `Transform` (translation/rotation/scale) — в т.ч.
     вложенные, и `Inline { url "..." }` (файлы деталей рядом с главным `.wrl`); трансформации
     применяются к вершинам, индексы каждой детали смещаются на `vert_offset = len(all_verts)`.
+    V253: комментарийный лексер, DEF/USE (defs + кэш Coordinate), Group/Switch/Collision/Anchor.
     """
-    out = {"verts": [], "faces": [], "lines": [], "source": "sidecar"}
-    _wrl_walk(text, base_dir, seen or set(), _IDENT3, (0.0, 0.0, 0.0), out, {})
+    out = {"verts": [], "faces": [], "lines": [], "colors": [], "source": "sidecar"}
+    _wrl_walk(text, base_dir, seen or set(), _IDENT3, (0.0, 0.0, 0.0), out, {}, defs or {})
     return out if out["verts"] else None
 
 
@@ -336,16 +453,20 @@ def merge_wrl(datas):
     V252-fix: `vert_offset = len(all_verts)` — индексы каждой следующей детали смещаются на
     уже накопленное число вершин; индексы, выходящие за свою деталь (битые), отбрасываются.
     """
-    verts, faces, lines = [], [], []
+    verts, faces, lines, colors = [], [], [], []
     for d in datas:
         off = len(verts)
-        verts.extend(d["verts"])
         n = len(d["verts"])
-        faces.extend(tuple(i + off for i in f) for f in d.get("faces") or []
-                     if all(0 <= i < n for i in f))
-        lines.extend(tuple(i + off for i in ln) for ln in d.get("lines") or []
-                     if all(0 <= i < n for i in ln))
-    return {"verts": verts, "faces": faces, "lines": lines, "source": "creo_vrml"}
+        dc = d.get("colors") or []
+        for k, f in enumerate(d.get("faces") or []):
+            if all(0 <= i < n for i in f):
+                faces.append(tuple(i + off for i in f))
+                colors.append(dc[k] if k < len(dc) else DEFAULT_RGB)
+        for ln in d.get("lines") or []:
+            if all(0 <= i < n for i in ln):
+                lines.append(tuple(i + off for i in ln))
+    return {"verts": verts, "faces": faces, "lines": lines, "colors": colors,
+            "source": "creo_vrml"}
 
 
 def build_via_creo(path):
@@ -353,8 +474,14 @@ def build_via_creo(path):
     if not os.path.isfile(CREO_EXPORT_BAT):
         return None
     base = temp_base()
-    out = os.path.join(base, "kilo", "mesh_creo")
-    os.makedirs(out, exist_ok=True)
+    out = base
+    # V253: очистка temp-папки от .wrl прошлых запусков — sorted(files) не должен цеплять чужие файлы
+    for old in os.listdir(out):
+        if old.lower().endswith(".wrl"):
+            try:
+                os.remove(os.path.join(out, old))
+            except OSError:
+                pass
     # V251-fix: имя для Creo — без суффикса версии (.asm.1 -> .asm), тип модели сохраняется
     stem = re.sub(r"\.\d+$", "", os.path.basename(path))
     cp = os.path.join(out, stem)
@@ -380,6 +507,8 @@ def build_via_creo(path):
             texts[fp] = f.read()
         if main is None and re.search(r"\bInline\s*\{", texts[fp]):
             main = fp
+            if os.path.basename(fp).lower().startswith(stem.lower().split(".")[0]) and "asm" in os.path.basename(fp).lower():
+                break    # V253: главный .wrl сборки (stem_asm) приоритетен
     if main:
         # сборка: главный .wrl с Transform + Inline url -> файлы деталей в той же папке
         data = parse_wrl(texts[main], base_dir=out)
@@ -389,7 +518,21 @@ def build_via_creo(path):
             return None
         data = datas[0] if len(datas) == 1 else merge_wrl(datas)
     if not data:
+        for fp in files:                   # слово владельца 17.12.2026: .wrl в память -> сразу гасим
+            try:
+                os.remove(fp)
+            except OSError:
+                pass
         return None
+    for fp in files:
+        try:
+            os.remove(fp)
+        except OSError:
+            pass
+    try:
+        os.remove(cp)                      # временная копия модели в tmp — за собой убрать
+    except OSError:
+        pass
     data["source"] = "creo_vrml"
     return data
 

@@ -1,5 +1,23 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 17.12.2026 19:45 · **V253** — чистый витринный конвейер S3D2 (слово владельца 17.12)
+> · 17.12.2026 (Kilo VIEWER_3D_LOCAL): `mesh_blobs id=7` удалён (прямое слово); `Просмотр_3D.html` — штатный
+>   `DecompressionStream('deflate')` вместо самодельного inflate + фикс F32 (DataView на payload);
+>   `build_3d_ram.py` V1 (000_АВТОМАТИЗАЦИЯ): i_points доказан на z1.prt (JS==Python, diff 0), на DF-401-002
+>   i_points в байтах нет — `DF-401-002.s3d` НЕ перезаписан (файл на диске прежний, контрольный рендер
+>   `D:\AI\tmp\check_viewer.png` — по нему).
+> · на диске: `mesh_builder.py` — `temp_base()` строго `D:\AI\tmp` (времянка без подпапок, .wrl гасится
+>   сразу после чтения в память), исправлен `_mul3` (`b[k*3+c]` — «плоские блины»), DEF/USE лексер +
+>   `Appearance→Material→diffuseColor` (дефолт сталь `(0.48,0.54,0.60)`), цвет несётся на sibling-узлы;
+>   `mesh_codec.py` — магия `S3D2` (3 байта RGB на грань внутри zlib), чтение `S3D1` совместимо;
+>   `ui\plm\widget3d.js` — рисует `S3D1` и цветной `S3D2`, светлый фон `#eef2f6`, 2D-фолбэк.
+> · пересобран `DF-401-002.s3d` на Z: (3 части 23-1017GRI из .rar → VRML → S3D2: 3154 верш./6366 граней,
+>   цвета teal/ochre/red, бэкап `D:\AI\backup\DF-401-002.s3d.bak`); в БД НЕ писали;
+>   кандидат левой записи `mesh_blobs` (только SELECT): `id=7`, `path=…DF-401-002.s3d`, `source=creo_vrml`
+>   (6722/13162) — DELETE жду слова владельца; скриншот-самоконтроль `D:\AI\tmp\check_3d.png` оставлен.
+> · в git: ещё не коммитил (ПАУЗА). Headless-Chrome 159 `drawArrays` не работает (1282, SwiftShader null) —
+>   скриншот снят через 2D-фолбэк widget3d; на живом браузере (GPU) работает WebGL-путь.
+
 > **Обновлено:** 17.12.2026 17:10 · **V252** — свободный заводской доступ просмотра + штатное обновление узла
 > · на диске: `web/registry.py` — `PLM_PUBLIC_GET` (GET витрины без токена: search/tops/facets/views/
 >   children/parents/node/preview/mesh/bom/occurrences/where_used/summary/geo/variants/revisions),
