@@ -13,6 +13,7 @@ r"""mesh_builder.py — V247: двухуровневый 3D-построител
 наброском). Z: не трогает. Инлайн `python -c` не использует.
 """
 import hashlib
+import math
 import os
 import re
 import shutil
@@ -64,25 +65,165 @@ def find_sidecar(path):
     return None
 
 
-def parse_wrl(text):
-    """VRML97: point[...] -> вершины; coordIndex[...] (-1 группы) -> грани (fan-triangulation)."""
-    m = re.search(r"point\s*\[([^\]]*)\]", text)
+_NUM = r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?"
+_IDENT3 = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+
+
+def _nums(text):
+    return [float(x) for x in re.findall(_NUM, text)]
+
+
+def _group(text, name, open_ch="[", close_ch="]"):
+    """Содержимое списка/блока `name [ ... ]` с парным закрытием (вложенные скобки)."""
+    m = re.search(r"\b%s\s*%s" % (re.escape(name), re.escape(open_ch)), text)
     if not m:
-        return None
-    nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", m.group(1))]
-    verts = [(nums[i], nums[i + 1], nums[i + 2]) for i in range(0, len(nums) - 2, 3)]
-    faces = []
-    cm = re.search(r"coordIndex\s*\[([^\]]*)\]", text)
-    if cm:
-        group = []
-        for tok in re.findall(r"-?\d+", cm.group(1)):
-            if tok == "-1":
-                for k in range(2, len(group)):
-                    faces.append((group[0], group[k - 1], group[k]))
-                group = []
+        return ""
+    i, depth, j = m.end(), 1, m.end()
+    while j < len(text) and depth:
+        if text[j] == open_ch:
+            depth += 1
+        elif text[j] == close_ch:
+            depth -= 1
+        j += 1
+    return text[i:j - 1]
+
+
+def _vrml_nodes(text):
+    """(DEF-имя, имя узла, содержимое) для каждого `NAME { ... }` текущего уровня."""
+    out, i = [], 0
+    while True:
+        m = re.search(r"(?:DEF\s+(\S+)\s+)?([A-Za-z][A-Za-z0-9_]*)\s*\{", text[i:])
+        if not m:
+            break
+        j = i + m.end()
+        depth, k = 1, j
+        while k < len(text) and depth:
+            if text[k] == "{":
+                depth += 1
+            elif text[k] == "}":
+                depth -= 1
+            k += 1
+        out.append((m.group(1), m.group(2), text[j:k - 1]))
+        i = k
+    return out
+
+
+def _scalar(text, name):
+    """SF-поле без скобок (`translation 0 0 -0.0818`) или со скобками."""
+    m = re.search(r"\b%s\s*(\[([^\]]*)\]|(?:[-\d.eE+]+(?:\s+[-\d.eE+]+)*)?)" % name, text)
+    return _nums(m.group(1) or "") if m else []
+
+
+def _rot3(vals):
+    """SFRotation (axis + angle) -> 3x3 row-major."""
+    if len(vals) < 4:
+        return _IDENT3
+    ax, ay, az, ang = vals[:4]
+    n = (ax * ax + ay * ay + az * az) ** 0.5
+    if n == 0.0:
+        return _IDENT3
+    ax, ay, az = ax / n, ay / n, az / n
+    c, s, v = math.cos(ang), math.sin(ang), 1.0 - math.cos(ang)
+    return (ax * ax * v + c, ax * ay * v - az * s, ax * az * v + ay * s,
+            ay * ax * v + az * s, ay * ay * v + c, ay * az * v - ax * s,
+            az * ax * v - ay * s, az * ay * v + ax * s, az * az * v + c)
+
+
+def _mul3(a, b):
+    return tuple(sum(a[r * 3 + k] * b[k * c] for k in range(3))
+                 for r in range(3) for c in range(3))
+
+
+def _apply(m3, tr, p):
+    # единицы VRML97 — метры; кодек и плеер работают с bbox как с условными единицами
+    return tuple(m3[r * 3] * p[0] + m3[r * 3 + 1] * p[1] + m3[r * 3 + 2] * p[2] + tr[r]
+                 for r in range(3))
+
+
+def _wrl_walk(text, base_dir, seen, m3, tr, out, coords):
+    for dname, name, content in _vrml_nodes(text):
+        if name == "Coordinate":
+            pts = _nums(_group(content, "point"))
+            if len(pts) >= 3:
+                start = len(out["verts"])
+                for k in range(0, len(pts) - 2, 3):
+                    out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
+                block = (start, len(pts) // 3)
+                coords[dname or None] = block
+                if coords.get(None) is None:
+                    coords[None] = block      # глобальный Coordinate файла (на него ссылаются IFS без coord)
+        elif name == "Transform":
+            rot = _mul3(m3, _rot3(_scalar(content, "rotation")))
+            sc = _scalar(content, "scale") or [1.0]
+            if len(sc) == 1:
+                sc = [sc[0]] * 3
+            sm = tuple(rot[r * 3 + c] * sc[c] for r in range(3) for c in range(3))
+            tv = _scalar(content, "translation") or [0.0, 0.0, 0.0]
+            nt = tuple(sum(m3[r * 3 + c] * tv[c] for c in range(3)) + tr[r] for r in range(3))
+            _wrl_walk(_group(content, "children") or content, base_dir, seen, sm, nt, out, coords)
+        elif name == "Inline":
+            for u in re.findall(r'"([^"]+)"', _group(content, "url") or content):
+                fp = os.path.join(base_dir, u) if base_dir else None
+                if not fp or not os.path.isfile(fp) or fp in seen:
+                    continue
+                # один и тот же .wrl может быть инстансирован несколько раз (разные Transform):
+                # seen — цепочка рекурсии (защита от цикла), а не глобальное «уже прочитано»
+                with open(fp, "r", encoding="utf-8", errors="replace") as f:
+                    _wrl_walk(f.read(), base_dir, seen | {fp}, m3, tr, out, dict(coords))
+        elif name in ("IndexedFaceSet", "IndexedLineSet"):
+            ci = [int(float(x)) for x in _nums(_group(content, "coordIndex"))]
+            if not ci:
+                continue
+            # Coordinate может быть вложена в первый IFS (`coordinate DEF FaceC Coordinate { point [...] }`)
+            cnode = re.search(r"(?:DEF\s+(\S+)\s+)?Coordinate\s*\{([^}]*)\}", content)
+            key, pts = (cnode.group(1), _nums(cnode.group(2))) if cnode else (None, [])
+            if key is None:
+                ref = re.search(r"\bcoord\s+(?:DEF\s+(\S+))?", content)
+                key = ref.group(1) if ref else None
+            block = coords.get(key) or coords.get(None)
+            if block is None:
+                pts = pts or _nums(_group(content, "point"))
+                if len(pts) < 3:
+                    continue
+                block = (len(out["verts"]), len(pts) // 3)
+                for k in range(0, len(pts) - 2, 3):
+                    out["verts"].append(_apply(m3, tr, pts[k:k + 3]))
+                coords[key or None] = block
+                if coords.get(None) is None:
+                    coords[None] = block
+            start, count = block
+            groups, g = [], []
+            for tok in ci:
+                if tok == -1:                      # -1 — разделитель групп (не индекс)
+                    if g:
+                        groups.append(g)
+                    g = []
+                elif 0 <= tok < count:
+                    g.append(tok)
+            if g:
+                groups.append(g)
+            if name == "IndexedLineSet":
+                for g in groups:
+                    if len(g) > 1:
+                        out["lines"].append(tuple(start + i for i in g))
             else:
-                group.append(int(tok))
-    return {"verts": verts, "faces": faces, "lines": [], "source": "sidecar"}
+                for g in groups:
+                    for k in range(2, len(g)):
+                        out["faces"].append((start + g[0], start + g[k - 1], start + g[k]))
+        else:
+            _wrl_walk(content, base_dir, seen, m3, tr, out, coords)
+
+
+def parse_wrl(text, base_dir=None, seen=None):
+    """VRML97: point[...] -> вершины; coordIndex[...] (-1 группы) -> грани (fan-triangulation).
+
+    V252-fix (склейка сборки): читаются `Transform` (translation/rotation/scale) — в т.ч.
+    вложенные, и `Inline { url "..." }` (файлы деталей рядом с главным `.wrl`); трансформации
+    применяются к вершинам, индексы каждой детали смещаются на `vert_offset = len(all_verts)`.
+    """
+    out = {"verts": [], "faces": [], "lines": [], "source": "sidecar"}
+    _wrl_walk(text, base_dir, seen or set(), _IDENT3, (0.0, 0.0, 0.0), out, {})
+    return out if out["verts"] else None
 
 
 def parse_obj(text):
@@ -190,13 +331,20 @@ def build(path, precise=False, raw=None):
 
 
 def merge_wrl(datas):
-    """Склеить несколько VRML (компоненты сборки) в одну сетку со смещением индексов."""
+    """Склеить несколько VRML (компоненты сборки) в одну сетку со смещением индексов.
+
+    V252-fix: `vert_offset = len(all_verts)` — индексы каждой следующей детали смещаются на
+    уже накопленное число вершин; индексы, выходящие за свою деталь (битые), отбрасываются.
+    """
     verts, faces, lines = [], [], []
     for d in datas:
         off = len(verts)
         verts.extend(d["verts"])
-        faces.extend(tuple(i + off for i in f) for f in d.get("faces") or [])
-        lines.extend(tuple(i + off for i in ln) for ln in d.get("lines") or [])
+        n = len(d["verts"])
+        faces.extend(tuple(i + off for i in f) for f in d.get("faces") or []
+                     if all(0 <= i < n for i in f))
+        lines.extend(tuple(i + off for i in ln) for ln in d.get("lines") or []
+                     if all(0 <= i < n for i in ln))
     return {"verts": verts, "faces": faces, "lines": lines, "source": "creo_vrml"}
 
 
@@ -225,17 +373,24 @@ def build_via_creo(path):
     files = [os.path.join(out, f) for f in os.listdir(out) if f.lower().endswith(".wrl")]
     if not files:
         return None
-    datas = []
+    texts = {}
+    main = None
     for fp in sorted(files):
         with open(fp, "r", encoding="utf-8", errors="replace") as f:
-            d = parse_wrl(f.read())
-        if d and d["verts"]:
-            datas.append(d)
-    if not datas:
+            texts[fp] = f.read()
+        if main is None and re.search(r"\bInline\s*\{", texts[fp]):
+            main = fp
+    if main:
+        # сборка: главный .wrl с Transform + Inline url -> файлы деталей в той же папке
+        data = parse_wrl(texts[main], base_dir=out)
+    else:
+        datas = [d for d in (parse_wrl(t) for t in texts.values()) if d and d["verts"]]
+        if not datas:
+            return None
+        data = datas[0] if len(datas) == 1 else merge_wrl(datas)
+    if not data:
         return None
-    data = datas[0] if len(datas) == 1 else merge_wrl(datas)
-    if data:
-        data["source"] = "creo_vrml"
+    data["source"] = "creo_vrml"
     return data
 
 

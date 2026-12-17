@@ -1,6 +1,6 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
-> **Обновлено:** 17.12.2026 15:59 · **V252** — свободный заводской доступ просмотра + штатное обновление узла
+> **Обновлено:** 17.12.2026 17:10 · **V252** — свободный заводской доступ просмотра + штатное обновление узла
 > · на диске: `web/registry.py` — `PLM_PUBLIC_GET` (GET витрины без токена: search/tops/facets/views/
 >   children/parents/node/preview/mesh/bom/occurrences/where_used/summary/geo/variants/revisions),
 >   админ остаётся на авторизации; `plm_updater.py` — манифест+sha256, автобэкап `settings\backup_update`,
@@ -10,7 +10,8 @@
 >   + склейка мульти-VRML (фикс `XUnknownModelExtension`); манифест + `plm_home/plm_logger/plm_scheduler`.
 > · в git: `D:\AI\tools` master — коммиты `fdc892c`, `a90aef2`, `e6a604f`, `75fd711` (push OK).
 > · работает: узел `Z:\PTC\CREO-START\plm_reader` обновлён V233→V252 по API (apply=true), пост-проверка
->   OK, `settings.json`/`db\`/`log\` не тронуты; пилот `DF-401-002.s3d` (23-1017GRI, 4821 верш./732 граней)
+>   OK, `settings.json`/`db\`/`log\` не тронуты; пилот `DF-401-002.s3d` (23-1017GRI, 6722 верш./13162 граней —
+>   склейка мульти-VRML: Transform+Inline по url, vert_offset = len(all_verts), индексы строго < len(verts))
 >   + `WP_СНИППЕТ_3D_ПЛЕЕР.php` и `README_3D_САЙТ.txt` в `000_АВТОМАТИЗАЦИЯ`; тесты 55/55.
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
