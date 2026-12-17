@@ -948,12 +948,21 @@
     var a = d.scan_roots_actual || {};
     var roots = a.roots || [];
     var top = a.top_roots || [];
+    var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
+    var savedStr = Array.isArray(saved.value) ? saved.value.join(' · ') : stVal(saved.value);
     var html = '<div class="st-sec st-actual" data-sec="СПЕЦ"><h4>Фактические пути сканирования</h4>';
     html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
-      '<b>scan_roots</b> — активные корни: ' + esc(roots.length ? roots.join(' · ') : 'пусто') + '</div></div>';
+      '<b>scan_roots</b> — сохранённые: ' + esc(savedStr || stVal(saved.effective_value)) + '</div></div>';
     if (a.ok) {
       html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
         '<b>путей в базе</b> — ' + (a.rows || 0) + ' · дерево папок: ' + (a.folders_rows || 0) + '</div></div>';
+      roots.forEach(function (r) {
+        html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+          esc(r.root) + ' — <span class="st-eff">' + (r.rows || 0) + '</span></div></div>';
+      });
+      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+        '<b>top_roots</b> — что реально лежит в базе по последнему скану ' +
+        '<span class="st-def">(цифры меняются только после скана)</span></div></div>';
       top.forEach(function (t) {
         html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
           esc(t.root) + ' — <span class="st-eff">' + t.rows + '</span></div></div>';

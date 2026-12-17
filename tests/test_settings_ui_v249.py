@@ -14,6 +14,7 @@ r"""test_settings_ui_v249.py (V249) — вкладка «Настройки» /p
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
@@ -108,6 +109,28 @@ check(bool(S.scan_roots_of(real)) and all(r.startswith("Z:\\PTC") for r in S.sca
       "V251: фактические папки сканирования (боевой settings.json)",
       ", ".join(S.scan_roots_of(real)[:2]))
 check("pathsBlock" in js and "st-path" in js, "V251: plm.js — блок фактических путей + многострочное поле")
+# ── 1.1. Этап 1 плана PLAN_PLM_UI_SETTINGS_SCAN_TABS: формат строк блока «Фактические пути» ──
+block = js[js.index("function pathsBlock"):js.index("function loadSettings")]
+check("var a = d.scan_roots_actual || {};" in block and "var roots = a.roots || [];" in block and
+      "var saved = (d.entries || [])" in block,
+      "Этап 1: счётчики — из scan_roots_actual.roots, сохранённые — из реестра (d.entries)")
+check("roots.join(" not in block,
+      "Этап 1: объекты корней не склеиваются join'ом (нет [object Object])")
+check("d.entries" in block and "'<b>scan_roots</b> — сохранённые: ' + esc(" in block,
+      "Этап 1: сохранённые корни берутся из реестра (значение строки)")
+rootrow = block[block.index("roots.forEach"):block.index("top_roots", block.index("roots.forEach"))]
+check(re.search(r"esc\(r\.root\).* — .*st-eff.*r\.rows", rootrow),
+      "Этап 1: формат строки корня — `корень — счётчик` (st-eff)", rootrow.strip()[:120])
+check("if (r.rows)" not in block and "r.rows &&" not in block,
+      "Этап 1: нули по корню печатаются, а не отбрасываются")
+check("top_roots" in block and
+      "top.forEach(function (t) {" in block and "только после скана" in block,
+      "Этап 1: top_roots — что реально в базе по последнему скану, с пояснением")
+row_fmt = '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">'
+rows = block.count('<div class="st-row st-static"')
+check(rows >= 4 and block.count(row_fmt) == rows,
+      "Этап 1: каждая строка блока — единый формат st-row/st-lab с data-key scan_roots",
+      "rows=%d" % rows)
 check("white-space:normal" in css, "V251: plm.css — описания переносятся, а не режутся троеточием")
 eff = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e["type"] == "special"}
 check(all("effective_value" in e for e in reg.get("entries", []) if e["type"] == "special"),
