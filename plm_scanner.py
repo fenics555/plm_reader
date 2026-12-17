@@ -1872,7 +1872,8 @@ def write_folder(folder, limit=100):
 # ЧАСТЬ C. ДЕМО-ЗАМЕР (только ручной запуск: python plm_scanner.py)
 # ═══════════════════════════════════════════════════════════════════════════
 if __name__ == "__main__":
-    root = sys.argv[1] if len(sys.argv) > 1 else r"Z:\PTC\Work\001_15 ЦТКД Электон"
+    import plm_settings as _ps
+    root = sys.argv[1] if len(sys.argv) > 1 else (_ps.scan_roots_of(_ps.load_settings_file()) or [""])[0]
     files = bench(root, 30)
     # показать пример разбора
     if files:

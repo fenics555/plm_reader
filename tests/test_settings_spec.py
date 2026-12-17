@@ -44,6 +44,31 @@ for k in ("config_pro", "db_dir", "purge_backup_dir", "mirror_keep", "mirror_ful
         fails.append("special «%s» просочился в HTML-реестр" % k)
 print("HTML-реестр ключей:", len(jkeys))
 
+# 5) 🔴 Слово владельца 17.12.2026: папки сканирования/исключения/корни — НЕ литералы
+# в коде: только реестр (`SETTINGS_SPEC` + `DEFAULT_SETTINGS` — один дом) и settings.json.
+LITERALS = ["Z:\\PTC", "^[DdZz]:", '"только D:\\ и Z:\\"']
+for fn in ("plm_scanner.py", "plm_web_api.py", "plm_toolwin.py", "plm_scheduler.py"):
+    src = open(os.path.join(HERE, fn), encoding="utf-8").read()
+    for m in LITERALS:
+        if m in src:
+            fails.append("%s: хардкод-литерал корня: %s" % (fn, m))
+if not s.spec_entry("allowed_roots"):
+    fails.append("нет ключа allowed_roots в реестре")
+if s.DEFAULT_SETTINGS.get("allowed_roots") != ["D:", "Z:"]:
+    fails.append("дефолт allowed_roots не из DEFAULT_SETTINGS (один дом)")
+
+import plm_web_api as w  # noqa: E402
+_orig_load = s.load_settings_file
+try:
+    s.load_settings_file = lambda path=None: {"allowed_roots": ["D:"]}
+    good, bad = w._safe_roots(["Z:\\X", "D:\\Y", "\\\\srv\\s"])
+    if good != ["D:\\Y"] or sorted(bad) != sorted(["Z:\\X", "\\\\srv\\s"]):
+        fails.append("_safe_roots читает не из реестра: good=%s bad=%s" % (good, bad))
+    else:
+        print("OK _safe_roots: политика берётся из реестра (Z: при policy=['D:'] отбракована)")
+finally:
+    s.load_settings_file = _orig_load
+
 print("")
 print("ИТОГ: " + ("ОК — реестр без дублей, special скрыт из HTML" if not fails
                   else "ПРОВАЛЫ: " + "; ".join(fails)))

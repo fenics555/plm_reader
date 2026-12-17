@@ -64,6 +64,8 @@ DEFAULT_SETTINGS = {
     "param_pick": [],          # пусто = все; иначе показываем только перечисленные имена
     "folders": [],          # полный список папок сканирования (первые две = поля «Папка1»/«Папка2»)
     "exclude": [],          # папки-исключения: НЕ читать вовсе
+    # Слово владельца 17.12.2026: политика разрешённых корней скана — ЕДИНЫЙ дом. Чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён.
+    "allowed_roots": ["D:", "Z:"],
     "db_dir": "",           # рабочая папка БАЗЫ (пусто = рядом, db\); можно увести на другой диск
     "db_mirror": [],        # папки-ЗЕРКАЛА базы: после каждого скана копия уезжает и туда
     # 07.10.2026: ПАПКИ шаблонов Creo — их модели служебные (не в связях).
@@ -192,6 +194,7 @@ SETTINGS_SPEC = [
     # `effective_value` — фактические корни скана (нормализованные), а не пустая строка.
     ("ПУТИ", "scan_roots", "папки сканирования (корни скана) — пишется в ключ `folders`", "list", None, None),
     ("ПУТИ", "exclude", "папки-исключения (не читать вовсе)", "list", None, None),
+    ("ПУТИ", "allowed_roots", "разрешённые корни скана — политика дисков: чтение Z: только с разрешения владельца · запись только в локальную базу · UNC запрещён", "list", None, None),
     ("ПУТИ", "db_mirror", "папки-зеркала базы (копия после каждого скана)", "list", None, None),
     ("ПУТИ", "template_folders", "папки шаблонов Creo (работает, только если `config_pro` пуст)", "list", None, None),
     ("ПУТИ", "service_models", "служебные стволы (модели без связей)", "list", None, None),
@@ -316,8 +319,8 @@ def norm_path(s):
     return s
 
 KEY_ALIAS = {"scan_roots": "folders"}   # V251: реестр `scan_roots` пишет хранящий ключ `folders`
-PATH_KEYS = {"scan_roots", "exclude", "db_mirror", "template_folders", "service_models",
-            "dump_raw_dir", "db_worker_urn"}
+PATH_KEYS = {"scan_roots", "exclude", "allowed_roots", "db_mirror", "template_folders",
+             "service_models", "dump_raw_dir", "db_worker_urn"}
 
 
 def scan_roots_of(settings):
@@ -733,7 +736,7 @@ def save_settings_file(settings, path=None):
 
 
 # ── V233: механизмы создание/перенос/дополнение настроек (значения — только локально) ──
-_LIST_KEYS = ("folders", "exclude", "db_mirror", "service_models", "template_folders")
+_LIST_KEYS = ("folders", "exclude", "allowed_roots", "db_mirror", "service_models", "template_folders")
 
 
 def ensure_settings_file(path=None):

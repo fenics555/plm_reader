@@ -946,7 +946,17 @@ def scan_status():
 
 
 def _safe_roots(roots):
+    """Слово владельца 17.12.2026: разрешённые корни — ИЗ РЕЕСТРА (`allowed_roots`), не из кода. Политика дисков:
+    чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён.
+    Дефолт — из `DEFAULT_SETTINGS` того же дома, не из локального литерала."""
     good, bad = [], []
+    try:
+        import plm_settings as _S
+        house = _S.DEFAULT_SETTINGS
+        st = _S.load_settings_file() or {}
+    except Exception:
+        house, st = {}, {}
+    allowed = {str(d).strip().upper() for d in (st.get("allowed_roots") or house.get("allowed_roots") or [])}
     for r in roots or []:
         s = str(r or "").strip()
         if not s:
@@ -954,7 +964,7 @@ def _safe_roots(roots):
         if s.upper().startswith("\\\\"):
             bad.append(s)
             continue
-        if re.match(r"^[DdZz]:[\\/]", s):
+        if s[:2].upper() in allowed:
             good.append(s)
         else:
             bad.append(s)
@@ -967,7 +977,7 @@ def scan_start(roots=None, full=False, max_mb=8):
     roots = roots or []
     good, bad = _safe_roots(roots)
     if bad or not good:
-        return {"ok": False, "error": "скан запрещён: только D:\\ и Z:\\ папки, UNC не трогаем",
+        return {"ok": False, "error": "скан запрещён: корни вне политики `allowed_roots` (реестр) · чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён",
                 "bad": bad, "allowed": good}
     if _RUN["scan"] and _RUN["scan"].is_alive():
         return {"ok": False, "error": "скан уже идёт"}
@@ -1056,7 +1066,7 @@ def process_start(roots=None, full=False, max_mb=8, worker=True, phases=None, ba
         return {"ok": False, "error": "корни скана: %s" % e}
     good, bad = _safe_roots(want)
     if bad or not good:
-        return {"ok": False, "error": "старт запрещён: только D:\\ и Z:\\ папки, UNC не трогаем",
+        return {"ok": False, "error": "старт запрещён: корни вне политики `allowed_roots` (реестр) · чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён",
                 "bad": bad, "allowed": good}
     stop = threading.Event()
     _RUN["stop"] = stop
