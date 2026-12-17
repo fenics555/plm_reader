@@ -50,7 +50,8 @@ css = _read(os.path.join(PLM_UI, "plm.css"))
 api = _read(os.path.join(HOME, "plm_web_api.py"))
 nav = _read(os.path.join(AG, "plm_nav_api.py"))
 check('data-mode="settings"' in idx and "Настройки" in idx, "index.html: вкладка «Настройки»")
-check("V250" in idx, "index.html: версия V250")
+check("V251" in idx, "V251: index.html: версия V251")
+check("?v=V251" in idx, "V251: index.html: сброс кэша по ?v=V251")
 check("function loadSettings" in js and "/api/plm/settings" in js,
       "plm.js: loadSettings → /api/plm/settings")
 check("st-search" in js and "st-save" in js and "st-resetall" in js,
@@ -87,10 +88,27 @@ check(any(e["key"] == "max_size_mb" and e["group"] == "СКАН" for e in reg.ge
       "реестр: max_size_mb в группе СКАН")
 need_keys = {"backup_keep", "mirror_keep", "mirror_full_only", "db_dir",
              "purge_backup_dir", "config_pro", "schedule_enabled", "schedule_time",
-             "schedule_days", "log_retention_days", "log_layers"}
+             "schedule_days", "log_retention_days", "log_layers",
+             "scan_roots", "exclude", "db_mirror", "template_folders", "service_models",
+             "dump_raw_dir", "dump_raw_limit", "columns", "history_columns",
+             "param_designation", "param_name", "param_material", "db_worker_urn"}
 keys = {e["key"] for e in reg.get("entries", [])}
-check(need_keys <= keys, "V250: полнота — все настройки выведены (backup/mirror/paths/расписание/логи)",
+check(need_keys <= keys, "V250/V251: полнота — все настройки выведены (backup/mirror/paths/расписание/логи)",
       ",".join(sorted(need_keys - keys)) or "все")
+pu = [e for e in reg.get("entries", []) if e.get("group") == "ПУТИ"]
+check(any(e["key"] == "scan_roots" for e in pu), "V251: папки сканирования в реестре (группа ПУТИ)",
+      ",".join(sorted(e["key"] for e in pu)))
+check(any(e["key"] == "scan_roots" and e.get("storage_key") == "folders" for e in pu),
+      "V251: scan_roots пишет хранящий ключ `folders` (сканер читает его)")
+check(all(e.get("effective_value") is not None for e in reg.get("entries", [])
+          if e.get("group") == "ПУТИ"), "V251: effective_value у всех путей/папок")
+sp = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e.get("group") == "ПУТИ"}
+real = S.load_settings_file()          # только чтение боевого файла
+check(bool(S.scan_roots_of(real)) and all(r.startswith("Z:\\PTC") for r in S.scan_roots_of(real)),
+      "V251: фактические папки сканирования (боевой settings.json)",
+      ", ".join(S.scan_roots_of(real)[:2]))
+check("pathsBlock" in js and "st-path" in js, "V251: plm.js — блок фактических путей + многострочное поле")
+check("white-space:normal" in css, "V251: plm.css — описания переносятся, а не режутся троеточием")
 eff = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e["type"] == "special"}
 check(all("effective_value" in e for e in reg.get("entries", []) if e["type"] == "special"),
       "V250: effective_value у каждого special-поля")
@@ -166,6 +184,10 @@ if tk:
     code, j2 = jcall("/api/plm/settings")
     check(all(e.get("effective_value") is not None for e in j2.get("entries", []) if e.get("type") == "special"),
           "V250: GET через витрину: effective_value у special-полей")
+    check(j2.get("scan_roots_actual", {}).get("ok") and
+          any(e["key"] == "scan_roots" and e.get("group") == "ПУТИ" for e in j2.get("entries", [])),
+          "V251: GET через витрину: фактические корни скана из базы (scan_roots_actual)",
+          "rows=%s" % j2.get("scan_roots_actual", {}).get("rows"))
 
 print("\nИТОГ: " + ("ОК — вкладка «Настройки» и API готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
 sys.exit(0 if not fails else 1)

@@ -2,6 +2,22 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 17.12.2026 11:50 · **V251** — Река/Цветок в пульте 8765 + реестр настроек с фактическими путями
+> · на диске: `plm_settings.py` — группа «ПУТИ» (`scan_roots`→`folders`, `exclude`, `db_mirror`,
+>   `template_folders`, `service_models`, `dump_raw_*`, `columns`, `param_*`), `KEY_ALIAS`,
+>   `PATH_KEYS`, `scan_roots_of()`, `effective_value` для PATH-ключей;
+>   `plm_queries.scan_roots_stats()` — read-only счётчики по `snapshots.path`/`folders` с кэшем;
+>   `plm_web_api` GET `/api/plm/settings` отдаёт `scan_roots_actual`; UI `plm.js`/`plm.css` —
+>   блок фактических путей, многострочные path-поля, перенос описаний; `loadAudit` — защита от гонки;
+>   `agent/ui` — River/Flower переработаны (графика, категории, live, карточки, `?v=V251`+token),
+>   `agent/web/routes_river.py` — `JUNK_RE` (`[VIEW]`/`[ACK]`/эстафеты/ext_poll) и фильтр потока;
+>   `tests/e2e_browser_v251.js` — headless-браузер CDP; APP_VERSION/tool.json/version.json = V251.
+> · в git: коммит по pathspec (19 файлов) + `git push origin master`.
+> · работает: витрина 8765 и plm_http перезапущены (`ctl down/up`); приёмка: `test_settings_spec` OK,
+>   `test_settings_ui_v249` OK (rows=64855), `test_river_flower_ui` OK, headless-E2E — 0 JS-ошибок
+>   и 0 упавших HTTP (110 ответов, 14 вкладок пульта + 13 режимов PLM + 3D), smoke 8/8,
+>   `bridge_check` EXIT 0, `checks` 21/21, `make_version_json --verify` — 57 файлов (schema 12).
+
 > **Обновлено:** 16.12.2026 15:20 · **V250** — полировка UI по скриншотам (слово владельца)
 > · Река/Цветок — встроены в пульт 8765: вкладки `data-tab="river"/"flower"` с iframe
 >   (`#screen-river/#screen-flower`, ленивый `ensureEmbed` в `app.js`); вне пульта страницы

@@ -239,6 +239,46 @@ def count_tops():
     except Exception:
         return 0
 
+_SCAN_STATS = {"t": 0.0, "v": None}
+
+
+def scan_roots_stats(roots=None, limit=20, ttl=60):
+    """V251 (ТОЛЬКО ЧТЕНИЕ): что реально лежит в путях базы (`snapshots.path`) по корням скана
+    (`snapshots.path` — файл-путь скана) и дерево просмотренных папок (`folders`).
+    Счётчик по реальным строкам базы, короткий кэш — вкладка «Настройки» не перечитывает базу
+    на каждый клик. Ничего не пишет, `Z:` не обходит (пути только показываются)."""
+    import time as _t
+    if _SCAN_STATS["v"] is not None and _t.time() - _SCAN_STATS["t"] < ttl:
+        return _SCAN_STATS["v"]
+    if roots is None:
+        try:
+            import plm_settings as ps
+            roots = ps.scan_roots_of(ps.load_settings_file())
+        except Exception:
+            roots = []
+    out = {"ok": True, "roots": [], "top_roots": [], "rows": 0, "folders_rows": 0}
+    try:
+        con = connect(ro=True)
+        try:
+            out["rows"] = con.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+            out["folders_rows"] = con.execute("SELECT COUNT(*) FROM folders").fetchone()[0]
+            for r in roots:
+                n = con.execute("SELECT COUNT(*) FROM snapshots WHERE path LIKE ?", (r + "%",)).fetchone()[0]
+                out["roots"].append({"root": r, "rows": n})
+            out["top_roots"] = [{"root": (p or "")[:32], "rows": c} for p, c in con.execute(
+                "SELECT substr(path,1,32) AS r, COUNT(*) FROM snapshots "
+                "WHERE path IS NOT NULL AND path <> '' GROUP BY r ORDER BY COUNT(*) DESC LIMIT ?",
+                (int(limit),))]
+        finally:
+            con.close()
+    except Exception as e:
+        out["ok"] = False
+        out["error"] = str(e)
+    _SCAN_STATS["t"] = _t.time()
+    _SCAN_STATS["v"] = out
+    return out
+
+
 # ------------------------------------------------------------------------------------------------
 def models_info(models):
     """Паспорта и счётчики для НАБОРА моделей одним запросом.

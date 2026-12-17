@@ -1,0 +1,171 @@
+/* e2e_browser_v251.js (Этап 3, V251) — headless-браузер E2E пульта 8765 через CDP.
+   Проходит по вкладкам пульта (включая Реку и Цветок) и по /plm/ (все режимы, включая
+   3D-виджет), собирает ошибки JS и упавшие HTTP. Выход: 0 — чисто, 1 — есть ошибки.
+   Запуск: node tests/e2e_browser_v251.js   (нужны: запущенная витрина 8765 и Chrome). */
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8765';
+const CDP_PORT = Number(process.env.E2E_CDP_PORT || 9337);
+const SETTLE = Number(process.env.E2E_SETTLE || 1500);
+
+const CHROME_CANDIDATES = [
+  process.env.CHROME,
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+].filter(Boolean);
+
+let jsErrors = [], httpFail = [], requests = 0;
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function chromePath() {
+  for (const p of CHROME_CANDIDATES) { if (fs.existsSync(p)) { return p; } }
+  return null;
+}
+async function loginToken() {
+  const p = 'D:\\AI\\tools\\agent\\login.json';
+  const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+  const r = await fetch(BASE + '/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: d.login || '', password: d.password || '' }),
+  });
+  const j = await r.json();
+  return j.token || '';
+}
+async function cdpReady() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + CDP_PORT + '/json/version');
+      if (r.ok) { return await r.json(); }
+    } catch (e) { /* chrome ещё поднимается */ }
+    await sleep(500);
+  }
+  return null;
+}
+
+(async function main() {
+  const chrome = chromePath();
+  if (!chrome) { console.log('FAIL: Chrome не найден'); process.exit(1); }
+  const tk = await loginToken();
+  if (!tk) { console.log('FAIL: нет токена (витрина 8765 не поднята?)'); process.exit(1); }
+
+  const sj = await (await fetch(BASE + '/api/ui/settings', { headers: { 'X-Token': tk } })).json();
+  console.log('start_screen: ' + ((sj.settings || {}).start_screen || '—'));
+
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-v251-'));
+  const proc = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-first-run',
+    '--remote-debugging-port=' + CDP_PORT, '--user-data-dir=' + profile, 'about:blank'],
+    { stdio: 'ignore' });
+
+  const info = await cdpReady();
+  if (!info) { proc.kill(); console.log('FAIL: CDP не отвечает'); process.exit(1); }
+
+  const ws = new WebSocket(info.webSocketDebuggerUrl);
+  let idc = 0; const pending = new Map();
+  const open = new Promise((res) => ws.addEventListener('open', res));
+
+  function send(method, params, sessionId) {
+    const id = ++idc;
+    return new Promise((res, rej) => {
+      pending.set(id, res);
+      ws.send(JSON.stringify({ id, sessionId, method, params: params || {} }));
+    });
+  }
+  ws.addEventListener('message', (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+    if (m.id && pending.has(m.id)) { const f = pending.get(m.id); pending.delete(m.id); f(m.result || m.error); return; }
+    if (m.method === 'Runtime.exceptionThrown') {
+      const d = m.params.exceptionDetails || {}, ex = d.exception || {};
+      const f = (d.stackTrace && d.stackTrace.callFrames && d.stackTrace.callFrames[0]) || null;
+      jsErrors.push('exception: ' + (ex.description || ex.value || d.text || '?') + ' @ ' +
+        (f ? f.url + ':' + f.lineNumber : (d.url || '?')));
+    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      jsErrors.push('console.error: ' + (m.params.args || []).map(String).join(' '));
+    } else if (m.method === 'Log.entryAdded' && m.params.entry && m.params.entry.level === 'error') {
+      jsErrors.push('log: ' + m.params.entry.text);
+    } else if (m.method === 'Network.responseReceived') {
+      requests++;
+      const r = m.params.response || {};
+      if (r.status >= 400) { httpFail.push(r.status + ' ' + r.url); }
+    } else if (m.method === 'Network.loadingFailed') {
+      requests++; httpFail.push('FAIL ' + (m.params.errorText || '?') + ' ' + (m.params.url || ''));
+    }
+  });
+
+  await open;
+  const t = await send('Target.createTarget', { url: 'about:blank' });
+  const targetId = t.targetId;
+  const att = await send('Target.attachToTarget', { targetId, flatten: true });
+  const sid = att.sessionId;
+  for (const d of ['Runtime.enable', 'Page.enable', 'Network.enable', 'Log.enable']) {
+    await send(d, {}, sid);
+  }
+  // Домовой «стартовый экран» (settings.start_screen) может увести главную страницу на
+  // Реку/Цветок. Для обхода вкладок это мешало: ставим флаг, что стартовый экран уже пройден.
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "try { sessionStorage.setItem('ui_start_done', '1'); } catch (e) {}" }, sid);
+
+  async function visit(label, url) {
+    const before = jsErrors.length, beforeFail = httpFail.length;
+    await send('Page.navigate', { url }, sid);
+    for (let i = 0; i < 20; i++) {          // ждём, пока вкладка действительно на этой странице
+      if (await evaluate("location.href") === url) { break; }
+      await sleep(300);
+    }
+    await sleep(SETTLE);
+    const n = jsErrors.length - before, nf = httpFail.length - beforeFail;
+    console.log((n || nf ? 'FAIL ' : 'OK   ') + label + ' | js=' + n + ' httpFail=' + nf);
+    return n + nf;
+  }
+  async function evaluate(expr) {
+    const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }, sid);
+    return r && r.result ? r.result.value : null;
+  }
+
+  const url0 = BASE + '/?token=' + encodeURIComponent(tk);
+  let bad = 0;
+  bad += await visit('пульт: главная', url0);
+
+  const nav = await evaluate("(function(){ var a = document.querySelectorAll('.sb-item').length, " +
+    "b = document.querySelectorAll('.sb-item[data-tab]').length, " +
+    "c = document.querySelectorAll('.login-card').length; return 'href=' + location.href + ' sb=' + a + ' data-tab=' + b + ' login=' + c; })()");
+  console.log('навигация: ' + nav);
+  const tabs = await evaluate("Array.prototype.map.call(document.querySelectorAll('.sb-item[data-tab]'), e => e.getAttribute('data-tab'))");
+  console.log('вкладки пульта: ' + (tabs || []).join(', '));
+  for (const tab of tabs || []) {
+    const before = jsErrors.length;
+    await evaluate("document.querySelector('.sb-item[data-tab=\"" + tab + "\"]').click()");
+    await sleep(SETTLE);
+    if (jsErrors.length > before) { console.log('FAIL вкладка ' + tab); bad++; }
+    else { console.log('OK   вкладка ' + tab); }
+  }
+  bad += await visit('пульт: Река (iframe-страница)', BASE + '/ui/river.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
+  bad += await visit('пульт: Цветок (iframe-страница)', BASE + '/ui/flower.html?embed=1&v=V251&token=' + encodeURIComponent(tk));
+
+  bad += await visit('PLM: /plm/', BASE + '/plm/?token=' + encodeURIComponent(tk));
+  const modes = await evaluate("Array.prototype.map.call(document.querySelectorAll('#modes .mode'), e => e.getAttribute('data-mode'))");
+  console.log('режимы PLM: ' + (modes || []).join(', '));
+  for (const mode of modes || []) {
+    const before = jsErrors.length;
+    await evaluate("document.querySelector('#modes .mode[data-mode=\"" + mode + "\"]').click()");
+    await sleep(SETTLE);
+    if (jsErrors.length > before) { console.log('FAIL PLM-режим ' + mode); bad++; }
+    else { console.log('OK   PLM-режим ' + mode); }
+  }
+  const cube = await evaluate("(function(){ var c = document.createElement('canvas'); c.width = 300; c.height = 200; " +
+    "document.body.appendChild(c); if (!window.MESH3D) { return 'MESH3D нет'; } " +
+    "var r = MESH3D.render(c, { verts: [[0,0,0],[1,0,0],[0,1,0],[0,0,1]], bbox: { min: [0,0,0], max: [1,1,1] } }); " +
+    "return r ? '3D отрисован' : '3D недоступен (нет WebGL/сетки)'; })()");
+  console.log('3D-виджет: ' + cube);
+
+  console.log('\nHTTP-ответов: ' + requests + ' | упавших: ' + httpFail.length);
+  httpFail.forEach((u) => console.log('  ' + u));
+  console.log('JS-ошибок: ' + jsErrors.length);
+  jsErrors.forEach((e) => console.log('  ' + e));
+  proc.kill();
+  console.log('\nИТОГ: ' + (jsErrors.length === 0 && httpFail.length === 0 ? 'Чисто: 0 JS-ошибок, 0 упавших HTTP' : 'ПРОВАЛЫ: ' + bad));
+  process.exit(jsErrors.length === 0 && httpFail.length === 0 ? 0 : 1);
+})();

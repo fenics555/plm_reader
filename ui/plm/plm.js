@@ -889,6 +889,9 @@
     fetchLogs();
   }
 
+  // V251: списки путей — ключи реестра, которые рисуются многострочным полем в блоке
+  // «ПУТИ / СПЕЦИАЛЬНЫЕ» (одиночные пути — обычное поле с фактическим значением).
+  var ST_PATH_KEYS = ['scan_roots', 'exclude', 'db_mirror', 'template_folders', 'service_models'];
   function stVal(v) {
     if (Array.isArray(v)) return v.join(', ');
     if (typeof v === 'boolean') return v ? 'да' : 'нет';
@@ -910,14 +913,21 @@
       return '<select class="st-in">' + opts + '</select>';
     }
     var cls = ' st-wide' + (e.type === 'special' ? ' st-spec' : '');
-    return '<input class="st-in' + cls + '" type="text" value="' + esc(stVal(cur)) + '">';
+    // V251: пути показываем ЦЕЛИКОМ (без троеточия): список папок — многострочное поле,
+    // одиночный путь — поле с фактическим значением (effective_value), если в файле пусто.
+    if (ST_PATH_KEYS.indexOf(e.key) >= 0) {
+      var v = (Array.isArray(cur) && cur.length) ? cur.join('\n') : (e.effective_value || '');
+      return '<textarea class="st-in st-path" rows="3" spellcheck="false">' + esc(v) + '</textarea>';
+    }
+    var show = (e.effective_value && e.effective_value !== stVal(cur)) ? e.effective_value : stVal(cur);
+    return '<input class="st-in' + cls + '" type="text" value="' + esc(show) + '" title="' + esc(show) + '">';
   }
   function stInputValue(row) {
     var inp = row.querySelector('.st-in');
     var t = row.dataset.type;
     if (t === 'bool') return inp.checked;
     if (t === 'int') return parseInt(inp.value || '0', 10);
-    if (t === 'list') return String(inp.value || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (t === 'list') return String(inp.value || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
     return String(inp.value || '');
   }
   function filterSt() {
@@ -934,23 +944,45 @@
     });
     if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
   }
+  function pathsBlock(d) {
+    var a = d.scan_roots_actual || {};
+    var roots = a.roots || [];
+    var top = a.top_roots || [];
+    var html = '<div class="st-sec st-actual" data-sec="СПЕЦ"><h4>Фактические пути сканирования</h4>';
+    html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+      '<b>scan_roots</b> — активные корни: ' + esc(roots.length ? roots.join(' · ') : 'пусто') + '</div></div>';
+    if (a.ok) {
+      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+        '<b>путей в базе</b> — ' + (a.rows || 0) + ' · дерево папок: ' + (a.folders_rows || 0) + '</div></div>';
+      top.forEach(function (t) {
+        html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+          esc(t.root) + ' — <span class="st-eff">' + t.rows + '</span></div></div>';
+      });
+    } else {
+      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">база: ' +
+        esc(a.error || 'нет данных') + '</div></div>';
+    }
+    html += '</div>';
+    return html;
+  }
   function loadSettings() {
     api('/api/plm/settings').then(function (d) {
       var entries = d.entries || [];
       var groups = {}, order = [];
       entries.forEach(function (e) {
-        var g = e.type === 'special' ? 'СПЕЦ' : e.group;
+        var g = (e.type === 'special' || e.group === 'ПУТИ') ? 'СПЕЦ' : e.group;
         if (!groups[g]) { groups[g] = []; order.push(g); }
         groups[g].push(e);
       });
       var orderFinal = order.filter(function (g) { return g !== 'СПЕЦ'; });
       orderFinal.push('СПЕЦ');
-      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'Пути / Специальные' };
+      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'ПУТИ / СПЕЦИАЛЬНЫЕ' };
       var html = '<div class="st-panel"><div class="st-bar">' +
         '<input id="st-search" type="search" placeholder="поиск по ключу или описанию…">' +
         '<button class="mini" id="st-save">Сохранить</button>' +
         '<button class="mini" id="st-resetall">Сбросить к умолчанию</button>' +
         '<span class="sub" id="st-count">—</span></div>';
+      html += pathsBlock(d);
       orderFinal.forEach(function (g) {
         html += '<div class="st-sec" data-sec="' + esc(g) + '"><h4>' + esc(gname[g] || g) + '</h4>';
         groups[g].forEach(function (e) {
@@ -1132,6 +1164,8 @@
     var q = { limit: 50 };
     if (S.filters && S.filters.regen) q.regen = 'dirty';
     api('/api/plm/audit/duplicates?' + qs(q)).then(function (d) {
+      var el = $('audit-out');
+      if (!el) { return; }        // вкладка уже перерисована — гонка, не ошибка
       var c1 = d.class1 || {}, c2 = d.class2 || {};
       var bar = '<div class="btnrow" style="margin:0 0 8px">' +
         '<label><input type="checkbox" id="audit-regen" ' + (S.filters && S.filters.regen ? 'checked' : '') +
@@ -1158,7 +1192,7 @@
             return s[0] + ' [' + s[1] + ']';
           }).join(', ')) + '</td></tr>';
       }).join('');
-      $('audit-out').innerHTML = bar +
+      el.innerHTML = bar +
         '<h3>Класс 1 · одно обозначение — разная геометрия/масса (групп: ' +
         (c1.groups || 0) + ')</h3><div class="tablewrap"><table><thead><tr><th>Обозначение</th><th>Путей</th>' +
         '<th>Геометрий</th><th>Масс</th><th>Регенерация</th><th>Пример пути (V·A·M)</th></tr></thead><tbody>' +
@@ -1178,7 +1212,9 @@
         tr.addEventListener('click', function () { select(tr.dataset.model); });
       });
     }).catch(function (e) {
-      $('audit-out').innerHTML = '<div class="empty">аудит: ' + esc(e.message) + '</div>';
+      var el = $('audit-out');
+      if (!el) { return; }        // вкладка уже перерисована — гонка, не ошибка
+      el.innerHTML = '<div class="empty">аудит: ' + esc(e.message) + '</div>';
     });
   }
   function renderCompare() {

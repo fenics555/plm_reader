@@ -147,6 +147,10 @@ DEFAULT_SETTINGS = {
     "log_retention_days": 7,
     "log_layers": ["db", "scanner", "worker", "bridge_api", "bridge_cli",
                    "bridge_http", "ui", "scheduler"],
+    # V251: эти ключи были в живом settings.json, но отсутствовали в умолчаниях и в реестре
+    # («все параметры должны быть выведены без единого пропуска»).
+    "dump_raw_dir": "",
+    "dump_raw_limit": 10,
 }
 
 # ═══════════════ V107: ЕДИНЫЙ РЕЕСТР НАСТРОЕК (ОДНО место для ВСЕХ) ═══════════════
@@ -178,6 +182,18 @@ SETTINGS_SPEC = [
     # спрашивают конфиг.про!!! НАСТРОЙКИ ВСЁ В ОДНОМ МЕСТЕ». Причина была в типе `text`:
     # цикл `gvars` рисовал ВТОРОЕ поле того же ключа, а оба поля писали в один ключ по очереди.
     ("СКАН", "config_pro", "config.pro Creo (папки шаблонов и библиотеки)", "special", None, None),
+    # --- группа: ПУТИ (V251, слово владельца: «полный список путей/папок сканирования») ---
+    # 🔴 V251: управление списком папок сканирования. Ключ реестра `scan_roots` — АЛИАС хранящегося
+    # ключа `folders` (его читают `engine.py`, `plm_scanner.py`, `plm_scheduler.py`, `plm_toolwin.py`),
+    # поэтому ПИШЕМ в `folders`, а НАЗЫВАЕМ/показываем `scan_roots` (один дом — один ключ).
+    # `effective_value` — фактические корни скана (нормализованные), а не пустая строка.
+    ("ПУТИ", "scan_roots", "папки сканирования (корни скана) — пишется в ключ `folders`", "list", None, None),
+    ("ПУТИ", "exclude", "папки-исключения (не читать вовсе)", "list", None, None),
+    ("ПУТИ", "db_mirror", "папки-зеркала базы (копия после каждого скана)", "list", None, None),
+    ("ПУТИ", "template_folders", "папки шаблонов Creo (работает, только если `config_pro` пуст)", "list", None, None),
+    ("ПУТИ", "service_models", "служебные стволы (модели без связей)", "list", None, None),
+    ("ПУТИ", "dump_raw_dir", "папка сырых дампов (пусто = дампы не пишутся)", "text", None, None),
+    ("ПУТИ", "dump_raw_limit", "сколько первых файлов дампить (0 = все)", "int", 0, 100),
     # --- группа: РАСПИСАНИЕ (V239, планировщик скана) ---
     ("РАСПИСАНИЕ", "schedule_enabled", "расписание скана: включено", "bool", None, None),
     ("РАСПИСАНИЕ", "schedule_time", "расписание скана: время (HH:MM)", "text", None, None),
@@ -249,6 +265,12 @@ SETTINGS_SPEC = [
     #   Владелец: «хранить все параметры, а в отчётах выдумывать меньше» — показываем все,
     #   а этот список только ОГРАНИЧИВАЕТ показ, когда нужно (напр. `d1, d2, NAME_1`).
     ("ПАРАМЕТРЫ", "param_pick", "параметры: показывать только эти (пусто = все)", "list", None, None),
+    ("ПАРАМЕТРЫ", "param_designation", "параметры: имена обозначения по приоритету", "list", None, None),
+    ("ПАРАМЕТРЫ", "param_name", "параметры: имена наименования по приоритету", "list", None, None),
+    ("ПАРАМЕТРЫ", "param_material", "параметры: имена материала по приоритету", "list", None, None),
+    # --- группа: СТОЛБЦЫ (V251) — были в `DEFAULT_SETTINGS`, но в реестр не попадали (пропуск) ---
+    ("СТОЛБЦЫ", "columns", "колонки основного списка", "list", None, None),
+    ("СТОЛБЦЫ", "history_columns", "колонки журнала истории", "list", None, None),
     # --- группа: БАЗА ---
     # db_dir ПУСТО → АВТОПОИСК (порядок из `engine._db_search_dirs`):
     #   1) <корень склада>\plm_reader\db  (боевая, если существует)
@@ -290,17 +312,56 @@ def norm_path(s):
         s = os.path.dirname(s)
     return s
 
+KEY_ALIAS = {"scan_roots": "folders"}   # V251: реестр `scan_roots` пишет хранящий ключ `folders`
+PATH_KEYS = {"scan_roots", "exclude", "db_mirror", "template_folders", "service_models",
+            "dump_raw_dir", "db_worker_urn"}
+
+
+def scan_roots_of(settings):
+    """V251: фактические папки сканирования (`scan_roots` → `folders`), нормализованные, без дублей."""
+    out = []
+    for p in ((settings or {}).get("scan_roots") or (settings or {}).get("folders") or []):
+        p = norm_path(str(p)) if str(p or "").strip() else ""
+        if p and p not in out:
+            out.append(p)
+    return out
+
+
+def scan_roots_actual(settings=None, limit=20):
+    """V251: фактические корни сканирования — папки настроек + что реально лежит в путях базы
+    (`snapshots.path` — файл-путь скана) и в таблице `folders` (дерево просмотренных папок).
+    Только ЧТЕНИЕ через `plm_queries` (схему читает Database), с коротким кэшем — счётчик по диску,
+    не «глазами». Z: не трогает: пути только показываются, шар не обходится."""
+    roots = scan_roots_of(settings if isinstance(settings, dict) else load_settings_file())
+    try:
+        import plm_queries as q
+        return q.scan_roots_stats(roots, limit)
+    except Exception as e:
+        return {"ok": False, "roots": roots, "error": str(e)}
+
+
+
 def _effective_value(key, cur):
-    """V250: фактический вычисленный путь для special-полей, где в JSON хранится ""
+    """V250/V251: фактический вычисленный путь для special-полей, где в JSON хранится ""
     (автоопределение). Z: не трогаем: локальная ветка автопоиска — папка инструмента.
-    Явный путь владельца всегда главнее."""
-    v = norm_path(str(cur.get(key) or ""))
+    Явный путь владельца всегда главнее. V251: для PATH-списков — нормализованный фактический
+    список (то, что реально читает сканер), а не сырые строки из файла."""
+    raw = cur.get(KEY_ALIAS.get(key, key), "")
+    if not isinstance(raw, (str, list)):
+        return raw                     # int/bool — фактическое значение как есть (V251)
+    if key == "scan_roots":
+        return ", ".join(scan_roots_of(cur))
+    if key in PATH_KEYS and isinstance(raw, list):
+        return ", ".join(norm_path(str(x)) for x in raw if str(x or "").strip())
+    v = norm_path(str(raw or ""))
     if v:
         return v
     if key == "db_dir":
         return DATA_DIR
     if key == "purge_backup_dir":
         return os.path.join(DATA_DIR, "_purge_backup")
+    if key == "config_pro":
+        return "не задан — папки Creo из config.pro не берутся"
     return v
 
 def apply_db_paths(settings, eng):
@@ -786,13 +847,12 @@ def settings_registry_json(settings=None):
                 default = ""
         entry = {"group": g, "key": k, "label": lab, "type": t,
                  "lo": lo, "hi": hi, "default": default,
-                 "value": cur.get(k, default)}
-        # V250: special-поля (db_dir, purge_backup_dir, config_pro и пр.) отдают
-        # фактический вычисленный путь, когда в JSON пусто (= автоопределение).
-        if t == "special":
-            entry["effective_value"] = (_effective_value(k, cur)
-                                        if isinstance(cur.get(k, default), str)
-                                        else cur.get(k, default))
+                 "value": cur.get(KEY_ALIAS.get(k, k), default),
+                 "storage_key": KEY_ALIAS.get(k, k)}
+        # V250/V251: special-поля и ключи группы ПУТИ отдают фактическое значение
+        # (для путей — то, что реально читает сканер; для чисел — само значение).
+        if t == "special" or k in PATH_KEYS or g == "ПУТИ":
+            entry["effective_value"] = _effective_value(k, cur)
         out.append(entry)
     return {"ok": True, "settings_file": SETTINGS_FILE,
             "settings_version": cur.get("settings_version"), "entries": out}
@@ -825,7 +885,11 @@ def _coerce_setting(ent, value):
         return s, ""
     if typ == "list":
         items = value if isinstance(value, (list, tuple)) else str(value or "").split(",")
-        return [str(x).strip() for x in items if str(x).strip()], ""
+        out = [str(x).strip() for x in items if str(x).strip()]
+        # V251: пути нормализуем (`Z:/PTC/Work/` -> `Z:\PTC\Work`), имена параметров — как есть
+        if key in PATH_KEYS:
+            out = [norm_path(x) for x in out]
+        return out, ""
     return str(value if value is not None else ""), ""
 
 
@@ -905,10 +969,11 @@ def update_settings(values=None, reset=None, path=None):
     backup = _backup_settings_file(path)
     changes = []
     for key, v in plan.items():
-        old = cur.get(key)
+        target = KEY_ALIAS.get(key, key)      # V251: `scan_roots` — алиас хранящего ключа `folders`
+        old = cur.get(target)
         if old != v:
-            changes.append({"key": key, "from": old, "to": v})
-        cur[key] = v
+            changes.append({"key": key, "storage_key": target, "from": old, "to": v})
+        cur[target] = v
     if not save_settings_file(cur, path):
         return {"ok": False, "error": "файл настроек не сохранён", "backup": backup}
     log_line("settings: API: изменено %d, reset %d" % (len(values), len(reset)))

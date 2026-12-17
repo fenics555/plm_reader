@@ -34,7 +34,7 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V250"      # 🔴 V250 (16.12.2026, слово владельца): полировка UI — Река/Цветок внутри пульта 8765, фильтр ext_poll-спама, SVG-русла Реки, effective_value для special-полей, нижний отступ вкладки «Настройки»
+APP_VERSION = "V251"      # 🔴 V251 (17.12.2026, слово владельца): реестр настроек — группа ПУТИ и фактические корни скана (scan_roots → `folders`, effective_value), Река/Цветок внутри пульта 8765: чистка мусорных событий, красочность, токен и `?v=V251`, headless-E2E без JS-ошибок и упавших HTTP
                            # 🔴 V248 (16.12.2026): бейдж статуса регенерации — канон `reg_status\0`+1 байт (clean/dirty/archive_797), колонка `health.regen_state` (схема V12), lazy-дочитывание `ensure_regen_status`, бейдж в карточке/списке `/plm/`, фильтр «Требует регенерации» в Аудите КД
 APP_VERSION_LEGACY = "V237"      # 🔴 V237 (14.12.2026, Этап A2): blended-близость — `sim_geo`/`sim_hash` в `plm_analog_sig` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, воркер `geo_similarity_worker.py`, наполнение FTS `plm_search_content`, маршрут `/api/plm/geo`, CLI `geo-index`
                            # 🔴 V239 (15.12.2026, предыдущий релиз): планировщик скана — профиль из настроек, тикер plm_http, guards, state в workers API и вкладка «Воркеры»

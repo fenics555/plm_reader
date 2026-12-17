@@ -1938,9 +1938,16 @@ def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
         if p == "/api/plm/settings":
-            # V249: полный реестр настроек для вкладки «Настройки» (special включён).
+            # V249/V251: полный реестр настроек для вкладки «Настройки» (special включён)
+            # + фактические корни сканирования, которые реально присутствуют в путях базы.
             import plm_settings as _S
-            return auth.json_response(handler, _S.settings_registry_json())
+            reg = _S.settings_registry_json()
+            try:
+                import plm_queries as _Q
+                reg["scan_roots_actual"] = _Q.scan_roots_stats(_S.scan_roots_of(_S.load_settings_file()))
+            except Exception as e:
+                reg["scan_roots_actual"] = {"ok": False, "error": str(e)}
+            return auth.json_response(handler, reg)
         if p == "/api/plm/health":
             import plm_bridges as _bridges
             return auth.json_response(handler, _bridges.health())
