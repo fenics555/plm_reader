@@ -2,7 +2,7 @@
  "version": "V252",
  "version_num": 252,
  "date": "17.12.2026",
- "notes": "V252: free factory viewing GETs without agent token (registry PLM_PUBLIC_GET), admin actions keep authorization + apply gate, plm_updater (manifest sha256 + autobackup + post-check + auto-rollback, sublayer updater) + UI System Update block in Admin DB tab; mesh_builder fix: model name without version suffix, merged multi-VRML; pilot .s3d 23-1017GRI",
+ "notes": "V252: free factory viewing (registry PLM_PUBLIC_GET - GET view without agent token; admin keeps token gate + apply), plm_updater (version.json manifest sha256, autobackup settings/backup_update, post-check sha+compile, auto-rollback, plm_logger sublayer updater, POST apply-gate + status route, System Update block in Admin DB UI), mesh_builder fix - model name without version suffix and merged multi-VRML export, settings spec + update_target, stale v242 start-screen check synced to V251 fact, tests 55/55 green",
  "schema_version": 12,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -23,7 +23,7 @@
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
   "plm_dbview.py": "b8fc862ff51c42c3cb3c824c14e4b11813af1a69a7bc73097e28bbe668353414",
-  "plm_settings.py": "19c1bdcf9a134621ae95464f2157f05fe1878a78bf2c632fd5971e463def9080",
+  "plm_settings.py": "8a0db4794072068c84eebf5a0743dcc4d94e8b1e9ddf3c7496f5e2ec424d3caa",
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
   "creo_read.py": "112c8f3138f3d00a7091222565722e160a8d9a8681b51c2f8cf5442780ecc68f",
