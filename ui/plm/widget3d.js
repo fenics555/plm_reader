@@ -139,7 +139,15 @@
       if (p) p.textContent = '3D недоступно: ' + (data && data.error ? data.error : 'нет WebGL или нет сетки');
       return null;
     }
-    var W = canvas.width, H = canvas.height;
+    var W = 0, H = 0;
+    function fit() {
+      var rect = canvas.getBoundingClientRect();
+      var w = Math.round(rect.width), h = Math.round(rect.height);
+      if (w < 2 || h < 2) return false;
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      W = w; H = h;
+      return true;
+    }
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
@@ -252,6 +260,10 @@
     }
 
     function draw() {
+      if (!fit()) {
+        if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(draw);
+        return;
+      }
       gl.viewport(0, 0, W, H);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       var nv = buildNv(exploded ? pct : 0);
@@ -441,6 +453,9 @@
       parent.appendChild(ui); parent.appendChild(vrow);
     }
 
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentNode) {
+      new ResizeObserver(function () { draw(); }).observe(canvas.parentNode);
+    }
     draw();
     return {
       redraw: draw,
@@ -458,14 +473,27 @@
   function render2d(canvas, data, opts) {
     var ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx || !data || !data.verts || !data.verts.length) return null;
-    var W = canvas.width, H = canvas.height;
+    var W = 0, H = 0;
+    function fit() {
+      var rect = canvas.getBoundingClientRect();
+      var w = Math.round(rect.width), h = Math.round(rect.height);
+      if (w < 2 || h < 2) return false;
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      W = w; H = h;
+      return true;
+    }
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
     var zoom = opts.zoom || 1, rx = opts.rx === undefined ? -0.5 : opts.rx,
-        ry = opts.ry === undefined ? 0.6 : opts.ry, sc = 0.42 * zoom * Math.min(W, H);
+        ry = opts.ry === undefined ? 0.6 : opts.ry;
     var colors = data.colors || [];
     function draw() {
+      if (!fit()) {
+        if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(draw);
+        return;
+      }
+      var sc = 0.42 * zoom * Math.min(W, H);
       ctx.fillStyle = opts.bg || '#eef2f6';
       ctx.fillRect(0, 0, W, H);
       var cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry);
@@ -548,6 +576,9 @@
         }
         ctx.stroke();
       });
+    }
+    if (typeof ResizeObserver !== 'undefined' && canvas.parentNode) {
+      new ResizeObserver(function () { draw(); }).observe(canvas.parentNode);
     }
     draw();
     return { redraw: draw, setWire: function () { draw(); } };

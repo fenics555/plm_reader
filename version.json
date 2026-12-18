@@ -2,7 +2,7 @@
  "version": "V255",
  "version_num": 255,
  "date": "18.12.2026",
- "notes": "V255 state after mesh_builder rebuild",
+ "notes": "canvas fit via getBoundingClientRect + ResizeObserver in 3 viewers",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "45fbe769715071a8e51231ef8c44cb76f318406c19686efbe8bb4971924923ef",
   "mesh_builder.py": "74e6ba91cce2ea3ea83f6b8494078734e5d5a58241970c95007fcb1ff9edd8b9",
-  "ui/plm/widget3d.js": "2875b4ded93bf64d202a27047dbdf9e755701147ba4a4ae65e539c2745e32d92",
+  "ui/plm/widget3d.js": "4ed9a5ba6a2d8049a49c4dd03b6340f396b782c0310bf8d064bc30ede6622e64",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "384771763d78d3fd79155e0e786e38c2e6ab5a18a4080b15aac828c131f6aef6",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "545cf9772b8ba1670b435041e4eec3d36ac332fa02d227b4321f7b690fd6eb68",
+  "STATE.md": "6cd261c6ff6797e679058ef73b78c7edeab88af50d757c4a484572dcc752a5e1",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
