@@ -34,7 +34,7 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V252"      # 🔴 V252 (17.12.2026, слово владельца): свободный заводской доступ просмотра (GET витрины без обязательного токена), админ — авторизация+apply; plm_updater (штатное обновление узла по манифесту version.json, автобэкап, пост-проверка, автооткат, лог по подслою updater); блок «Обновление системы» в «Админ БД»; пилот .s3d 23-1017GRI + WP-сниппет 3D-плеера
+APP_VERSION = "V254"      # 🔴 V254 (18.12.2026, батл 3D, слово владельца 18.12): S3D3 + smooth-группы (Normal/normalIndex, union-find), lines=границы групп+single, per-frame edge-фильтр в трёх вьюверах, LEQUAL+bias 5e-4 только на lines, CULL_FACE OFF; STATE.md
                            # 🔴 V248 (16.12.2026): бейдж статуса регенерации — канон `reg_status\0`+1 байт (clean/dirty/archive_797), колонка `health.regen_state` (схема V12), lazy-дочитывание `ensure_regen_status`, бейдж в карточке/списке `/plm/`, фильтр «Требует регенерации» в Аудите КД
 APP_VERSION_LEGACY = "V237"      # 🔴 V237 (14.12.2026, Этап A2): blended-близость — `sim_geo`/`sim_hash` в `plm_analog_sig` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, воркер `geo_similarity_worker.py`, наполнение FTS `plm_search_content`, маршрут `/api/plm/geo`, CLI `geo-index`
                            # 🔴 V239 (15.12.2026, предыдущий релиз): планировщик скана — профиль из настроек, тикер plm_http, guards, state в workers API и вкладка «Воркеры»

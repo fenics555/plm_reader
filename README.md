@@ -1,4 +1,11 @@
-﻿# plm_reader V248 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
+﻿# plm_reader V254 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
+
+**V254 (18.12.2026, батл 3D):** S3D3 — канал групп (varint `n_groups`, `groupIndex[nF]`); `Normal`+`normalIndex`
+→ smooth-группы union-find, `lines` = границы групп + single-face; пер-frame edge-фильтр в `widget3d.js`,
+`Просмотр_3D.html`, `WP_СНИППЕТ_3D_ПЛЕЕР.php`: single / groupBoundary / silhouette (`s1*s2<0`),
+LEQUAL + bias 5e-4 только на lines (окно ≈0.13% габарита), CULL_FACE OFF, `n_groups=0` — валидное
+состояние с fallback (dihedral 25° / silhouette+single). Тесты codec 10/10, builder 12/12, smoke 8/8.
+
 
 **V248 (16.12.2026, слово владельца):** бейдж статуса регенерации. Канон `reg_status\0` + 1 байт
 (`0x00` = clean, ненулевой = dirty, ключа нет = архив `PART 797`) пишется в `health.regen_state`

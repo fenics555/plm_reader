@@ -217,7 +217,8 @@ def _apply(m3, tr, p):
                  for r in range(3))
 
 
-def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard, col=None):
+def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard, col=None,
+              nmap=None):
     if col is None:
         col = DEFAULT_RGB
     if name == "USE":
@@ -227,7 +228,7 @@ def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, g
         if ref[0] in ("Material", "Appearance"):
             col = _resolve_color(content, defs)
         return _wrl_node(content, ref[0], ref[1], base_dir, seen, m3, tr, out, coords, defs,
-                         guard | {content}, col)
+                         guard | {content}, col, nmap)
     if dname:
         defs[dname] = (name, content)
     if name in ("Material", "Appearance"):
@@ -235,6 +236,18 @@ def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, g
             if d2:
                 defs[d2] = (n2, c2)
         return _resolve_color(dname, defs) if dname else _material_rgb(content, defs)
+    if name == "Normal":
+        arr = _nums(_group(content, "normal"))
+        base = len(out.setdefault("normals", []))
+        out["normals"].extend(tuple(arr[k:k + 3]) for k in range(0, len(arr) - 2, 3))
+        if dname:
+            defs[dname] = (name, content)
+        if nmap is not None:
+            if dname:
+                nmap[dname] = base
+            if nmap.get(None) is None:
+                nmap[None] = base
+        return col
     if name == "Coordinate":
         if dname and dname in coords:
             return col                       # DEF уже выдан — USE переиспользует блок
@@ -257,10 +270,10 @@ def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, g
         tv = _scalar(content, "translation") or [0.0, 0.0, 0.0]
         nt = tuple(sum(m3[r * 3 + c] * tv[c] for c in range(3)) + tr[r] for r in range(3))
         return _wrl_walk(_group(content, "children") or content, base_dir, seen, sm, nt, out,
-                         coords, defs, guard, col)
+                         coords, defs, guard, col, nmap)
     elif name in ("Group", "Switch", "Collision", "Anchor", "Billboard"):
         return _wrl_walk(_group(content, "children") or content, base_dir, seen, m3, tr, out,
-                         coords, defs, guard, col)
+                         coords, defs, guard, col, nmap)
     elif name == "Inline":
         for u in re.findall(r'"([^"]+)"', _group(content, "url") or content):
             fp = os.path.join(base_dir, u) if base_dir else None
@@ -270,7 +283,7 @@ def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, g
             # seen — цепочка рекурсии (защита от цикла), а не глобальное «уже прочитано»
             with open(fp, "r", encoding="utf-8", errors="replace") as f:
                 col = _wrl_walk(f.read(), base_dir, seen | {fp}, m3, tr, out, dict(coords),
-                                dict(defs), guard, col)
+                                dict(defs), guard, col, dict(nmap or {}))
         return col
     elif name in ("IndexedFaceSet", "IndexedLineSet"):
         ci = [int(float(x)) for x in _nums(_group(content, "coordIndex"))]
@@ -295,39 +308,123 @@ def _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, g
             if coords.get(None) is None:
                 coords[None] = block
         start, count = block
-        groups, g = [], []
-        for tok in ci:
+        nim = re.search(r"\bnormalIndex\s*\[([^\]]*)\]", content)
+        ntoks = [int(float(x)) for x in _nums(nim.group(1))] if nim else []
+        nbase = None
+        if ntoks:
+            m2 = re.search(r"\bNormal\s*\{([^}]*)\}", content)
+            if m2:
+                arr = _nums(_group(m2.group(1), "normal"))
+                nbase = len(out.setdefault("normals", []))
+                out["normals"].extend(tuple(arr[k:k + 3]) for k in range(0, len(arr) - 2, 3))
+            elif nmap is not None:
+                nbase = nmap.get(None, 0)
+        groups, g, ngroups, ng = [], [], [], []
+        for k, tok in enumerate(ci):
             if tok == -1:                      # -1 — разделитель групп (не индекс)
                 if g:
                     groups.append(g)
-                g = []
+                    ngroups.append(ng)
+                g, ng = [], []
             elif 0 <= tok < count:
                 g.append(tok)
+                ng.append(ntoks[k] if ntoks else None)
         if g:
             groups.append(g)
+            ngroups.append(ng)
         if name == "IndexedLineSet":
             for g in groups:
                 if len(g) > 1:
                     out["lines"].append(tuple(start + i for i in g))
         else:
             colors = out.setdefault("colors", [])
-            for g in groups:
+            gmap = out.setdefault("groups", [])
+            fni = out.setdefault("fni", [])
+            gcount = out.setdefault("_gcount", 0)
+            for gi, g in enumerate(groups):
+                vni = ({start + pos: nbase + ngroups[gi][k] for k, pos in enumerate(g)}
+                       if nbase is not None else {})
                 for k in range(2, len(g)):
                     out["faces"].append((start + g[0], start + g[k - 1], start + g[k]))
                     colors.append(col)
+                    gmap.append(gcount)
+                    fni.append(vni)
+                if len(g) >= 3:
+                    gcount += 1
+            out["_gcount"] = gcount
         return col
     else:
-        return _wrl_walk(content, base_dir, seen, m3, tr, out, coords, defs, guard, col)
+        return _wrl_walk(content, base_dir, seen, m3, tr, out, coords, defs, guard, col, nmap)
 
 
-def _wrl_walk(text, base_dir, seen, m3, tr, out, coords, defs, guard=frozenset(), col=None):
+def _wrl_walk(text, base_dir, seen, m3, tr, out, coords, defs, guard=frozenset(), col=None,
+              nmap=None):
     if col is None:
         col = DEFAULT_RGB
     text = _strip_comments(text)
     for dname, name, content in _vrml_nodes(text):
         # field `appearance/material` действует на последующие sibling-узлы того же уровня
-        col = _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard, col)
+        col = _wrl_node(dname, name, content, base_dir, seen, m3, tr, out, coords, defs, guard,
+                        col, nmap)
     return col
+
+
+def _face_normal(verts, f):
+    a, b, c = verts[f[0]], verts[f[1]], verts[f[2]]
+    ux, uy, uz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
+    vx, vy, vz = c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    L = math.sqrt(nx * nx + ny * ny + nz * nz)
+    return (0.0, 0.0, 0.0) if L == 0 else (nx / L, ny / L, nz / L)
+
+
+def _smooth_groups(out, threshold=25.0):
+    """V254 (раунды 12–13): seam = совпадающие normalIndex в общих вершинах (убрать);
+    без ni — geometric fallback dihedral <= threshold. Границы групп -> lines."""
+    faces = out.get("faces") or []
+    if not faces:
+        return
+    fni = out.get("fni") or [{} for _ in faces]
+    parent = list(range(len(faces)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    adj = {}
+    for fi, f in enumerate(faces):
+        for k in range(3):
+            a, b = f[k], f[(k + 1) % 3]
+            key = (a, b) if a < b else (b, a)
+            adj.setdefault(key, []).append(fi)
+    for key, fl in adj.items():
+        for fi in fl[1:]:
+            f0 = fl[0]
+            seam = None
+            for v in key:
+                va, vb = fni[f0].get(v), fni[fi].get(v)
+                if va is not None and vb is not None:
+                    if va == vb:
+                        seam = True
+                        break
+                    seam = False
+            if seam is None:
+                na, nb = _face_normal(out["verts"], faces[f0]), _face_normal(out["verts"], faces[fi])
+                d = max(-1.0, min(1.0, sum(na[r] * nb[r] for r in range(3))))
+                seam = math.degrees(math.acos(d)) <= threshold
+            if seam:
+                parent[find(f0)] = find(fi)
+    roots = {}
+    for fi in range(len(faces)):
+        roots.setdefault(find(fi), len(roots))
+        out["groups"][fi] = roots[find(fi)]
+    lines = list(out.get("lines") or [])
+    for key, fl in adj.items():
+        if len(fl) == 1 or len({out["groups"][fi] for fi in fl}) > 1:
+            lines.append((key[0], key[1]))
+    out["lines"] = lines
 
 
 def parse_wrl(text, base_dir=None, seen=None, defs=None):
@@ -338,8 +435,11 @@ def parse_wrl(text, base_dir=None, seen=None, defs=None):
     применяются к вершинам, индексы каждой детали смещаются на `vert_offset = len(all_verts)`.
     V253: комментарийный лексер, DEF/USE (defs + кэш Coordinate), Group/Switch/Collision/Anchor.
     """
-    out = {"verts": [], "faces": [], "lines": [], "colors": [], "source": "sidecar"}
-    _wrl_walk(text, base_dir, seen or set(), _IDENT3, (0.0, 0.0, 0.0), out, {}, defs or {})
+    out = {"verts": [], "faces": [], "lines": [], "colors": [], "groups": [],
+           "normals": [], "fni": [], "source": "sidecar"}
+    _wrl_walk(text, base_dir, seen or set(), _IDENT3, (0.0, 0.0, 0.0), out, {}, defs or {},
+              frozenset(), None, {})
+    _smooth_groups(out)
     return out if out["verts"] else None
 
 
@@ -571,7 +671,8 @@ def store(con, path, model, mesh, src_sha=None, src_mtime=None, commit=True):
     old = con.execute("SELECT * FROM %s WHERE path=?" % TABLE, (path,)).fetchone()
     if old and PRIORITY.get(old["source"], 0) > PRIORITY.get(mesh["source"], 0):
         return old
-    blob = C.encode(mesh["verts"], mesh.get("faces"), mesh.get("lines"))
+    blob = C.encode(mesh["verts"], mesh.get("faces"), mesh.get("lines"),
+                    mesh.get("colors") or None, mesh.get("groups") or None)
     try:
         st = os.stat(path)
     except OSError:

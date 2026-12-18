@@ -1,5 +1,21 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 18.12.2026 05:50 · **V254** — батл 3D (раунды 12–15): S3D3 + smooth-группы + per-frame edge-фильтр
+> · на диске: `mesh_codec.py` — магия `S3D3`, varint `n_groups` после n_colors, `groupIndex[nF]`, roundtrip OK;
+>   `mesh_builder.py` — `Normal`+`normalIndex` парсятся, `_smooth_groups` (union-find по ni; fallback dihedral ≤25°),
+>   `lines` = границы групп + single-face, `store()` пишет groups; `ui\plm\widget3d.js` — пер-frame edge→(fA,fB)
+>   (single / groupBoundary / silhouette s1*s2<0), LEQUAL + bias 5e-4 только на lines, CULL_FACE OFF, фон #eef2f6;
+>   Z: `Просмотр_3D.html` и `WP_СНИППЕТ_3D_ПЛЕЕР.php` синхронизированы (тот же алгоритм, decode S3D3),
+>   `DF-401-002.s3d` пересобран (6722/13162/7115, n_groups=310, size 104244, roundtrip OK; бэкап
+>   `D:\AI\tmp\backup_df401_20261218\`); `AGENTS.md` — путь `D:\AI\tools\plm_reader` (слово владельца 18.12);
+>   `n_groups=0` — валидное состояние с fallback; bias окно ≈0.13% габарита (50 мм ≈0.1 мм).
+> · в git: коммит по pathspec на этом шаге + `git push origin master`; указатель подмодуля в `D:\AI` обновлён.
+> · работает: тесты codec 10/10, builder 12/12, `smoke_plm_reader.py` SMOKE OK (8/8), `node --check` чистый
+>   (widget3d.js + JS из HTML/PHP); эмпирика visual — offline depth-buffer (изо 5083/3704 px vs baseline
+>   20392/17681): шум tessellation убран, границы групп+силуэты, цвета корректны; CDP 9222 для живого
+>   браузера недоступен; PNG через мост до DeepSeek не доходят (2 попытки). Узел Z обновлён по API
+>   (`/api/plm/system/update`, apply=true).
+
 > **Обновлено:** 17.12.2026 19:45 · **V253** — чистый витринный конвейер S3D2 (слово владельца 17.12)
 > · 17.12.2026 (Kilo VIEWER_3D_LOCAL): `mesh_blobs id=7` удалён (прямое слово); `Просмотр_3D.html` — штатный
 >   `DecompressionStream('deflate')` вместо самодельного inflate + фикс F32 (DataView на payload);
