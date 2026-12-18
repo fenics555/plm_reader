@@ -212,21 +212,42 @@
         p: [tf[0] / span, tf[1] / span, tf[2] / span]
       };
     }
+    function mulM3(a, b) { // mat3 column-major (семантика mulM)
+      var r = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      for (var j = 0; j < 3; j++) for (var k = 0; k < 3; k++) {
+        var s = 0;
+        for (var i = 0; i < 3; i++) s += a[3 * i + k] * b[3 * j + i];
+        r[3 * j + k] = s;
+      }
+      return r;
+    }
+    function invM3(m) { // adjugate/det в той же семантике
+      var d = m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
+      if (!d) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      var c00 = m[4] * m[8] - m[7] * m[5], c01 = m[7] * m[2] - m[1] * m[8], c02 = m[1] * m[5] - m[4] * m[2],
+          c10 = m[6] * m[5] - m[3] * m[8], c11 = m[0] * m[8] - m[6] * m[2], c12 = m[3] * m[2] - m[0] * m[5],
+          c20 = m[3] * m[7] - m[6] * m[4], c21 = m[6] * m[1] - m[0] * m[7], c22 = m[0] * m[4] - m[3] * m[1];
+      return [c00 / d, c01 / d, c02 / d, c10 / d, c11 / d, c12 / d, c20 / d, c21 / d, c22 / d];
+    }
     function buildNv(t) {
-      if (!insts.length) return nvBase;
+      if (!insts.length || !t) return nvBase; // nvBase уже в мировых координатах сборки
       var ents = {};
       if (states[stateIdx]) states[stateIdx].entries.forEach(function (e) { ents[e.inst] = e.tf; });
       cache = insts.map(function (inst, idx) {
         var dtf = ents[idx] ? ents[idx] : [0, 0, 0, 0, 0, 1, 0];
-        return { b: tfPart(inst.tf, inst.tf[6]), d: t ? tfPart(dtf, dtf[6] * t) : null };
+        var b = tfPart(inst.tf, inst.tf[6]);
+        var d = tfPart(dtf, dtf[6] * t);
+        var M = mulM3(b.R, mulM3(d.R, invM3(b.R)));
+        var sp = mulM(M, [-b.p[0], -b.p[1], -b.p[2]]);
+        var rp = mulM(b.R, d.p);
+        return { M: M, tr: [sp[0] + rp[0] + b.p[0], sp[1] + rp[1] + b.p[1], sp[2] + rp[2] + b.p[2]] };
       });
       return nvBase.map(function (v, i) {
         var ii = vInst[i];
         if (ii < 0 || ii >= insts.length) return v;
-        var pc = cache[ii], x = v, y = v[1], z = v[2];
-        if (pc.d) { var r = mulM(pc.d.R, v); x = r[0] + pc.d.p[0]; y = r[1] + pc.d.p[1]; z = r[2] + pc.d.p[2]; }
-        var f = mulM(pc.b.R, [x, y, z]);
-        return [f[0] + pc.b.p[0], f[1] + pc.b.p[1], f[2] + pc.b.p[2]];
+        var pc = cache[ii];
+        var r = mulM(pc.M, v);
+        return [r[0] + pc.tr[0], r[1] + pc.tr[1], r[2] + pc.tr[2]];
       });
     }
 
@@ -249,7 +270,9 @@
         for (var bb2 = 0; bb2 < nv.length; bb2++) nv[bb2] = [nv[bb2][0] - ccT[0], nv[bb2][1] - ccT[1], nv[bb2][2] - ccT[2]];
       } else { extF = 1; ccT = [0, 0, 0]; }
       gl.uniform1f(uZoom, zoom); gl.uniform1f(uSc, 0.42 * extF);
-      gl.uniformMatrix3fv(uRotM, false, new Float32Array(qMat(q)));
+      var aspect = W / H, Rq = qMat(q);
+      // aspect применяется в экранных координатах после поворота: масштаб по столбцам column-major
+      gl.uniformMatrix3fv(uRotM, false, new Float32Array([Rq[0] / aspect, Rq[3] / aspect, Rq[6] / aspect, Rq[1], Rq[4], Rq[7], Rq[2], Rq[5], Rq[8]]));
       gl.uniform3f(uOff, off[0], off[1], off[2]);
 
       var faces = data.faces || [], lines = data.lines || [], groups = data.groups || [];

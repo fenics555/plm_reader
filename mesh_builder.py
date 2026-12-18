@@ -637,6 +637,183 @@ def build_via_creo(path):
     return data
 
 
+def _axis_from_matrix(m, ang):
+    """Ось вращения: обычно — антисимметричная часть; для 180° она нулевая → из диагонали
+    (знак оси не важен: R = 2aaᵀ − I инвариантен к a → −a)."""
+    vx, vy, vz = m[7] - m[5], m[2] - m[6], m[3] - m[1]
+    n = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if n > 1e-12:
+        return [vx / n, vy / n, vz / n]
+    d = [(m[0] + 1.0) / 2.0, (m[4] + 1.0) / 2.0, (m[8] + 1.0) / 2.0]
+    k = max(range(3), key=lambda q: d[q])
+    if d[k] < 1e-12:
+        return [0.0, 0.0, 1.0]
+    ak = math.sqrt(d[k])
+    other = [q for q in range(3) if q != k]
+    a = [0.0, 0.0, 0.0]
+    a[k] = ak
+    a[other[0]] = (m[k * 3 + other[0]] + m[other[0] * 3 + k]) / (4.0 * ak)
+    a[other[1]] = (m[k * 3 + other[1]] + m[other[1] * 3 + k]) / (4.0 * ak)
+    nn = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+    return [x / nn for x in a] if nn > 1e-12 else [0.0, 0.0, 1.0]
+
+
+def _tf7_matrix(m12, scale=1.0):
+    """tf7 (перевод + ось/угол) из 12 чисел pfc-дампа: матрица 3x3 row-major + origin.
+    pfc отдаёт координаты в мм, VRML/mesh — в метрах: scale = 1/1000."""
+    t = [x * scale for x in m12[9:12]]
+    m = list(m12[:9])
+    c = max(-1.0, min(1.0, (m[0] + m[4] + m[8] - 1.0) / 2.0))
+    ang = math.acos(c)
+    if ang < 1e-12:
+        return [t[0], t[1], t[2], 0.0, 0.0, 1.0, 0.0]
+    ax = _axis_from_matrix(m, ang)
+    return [t[0], t[1], t[2], ax[0], ax[1], ax[2], ang]
+
+
+def _tf7_delta(base, state):
+    """Дельта tf7: перевод state-base + относительная матрица (R_state·R_base^T)."""
+    rs = _rot3([float(x) for x in state[3:7]])
+    rb = _rot3([float(x) for x in base[3:7]])
+    rbt = (rb[0], rb[3], rb[6], rb[1], rb[4], rb[7], rb[2], rb[5], rb[8])
+    tr = [float(state[i]) - float(base[i]) for i in range(3)]
+    m = _mul3(rs, rbt)
+    c = max(-1.0, min(1.0, (m[0] + m[4] + m[8] - 1.0) / 2.0))
+    ang = math.acos(c)
+    if ang < 1e-12:
+        return [tr[0], tr[1], tr[2], 0.0, 0.0, 1.0, 0.0]
+    ax = _axis_from_matrix(m, ang)
+    return [tr[0], tr[1], tr[2], ax[0], ax[1], ax[2], ang]
+
+
+def _jlink_tf7(rec, mm_scale):
+    if not rec or "tf1" not in rec:
+        return None
+    return _tf7_matrix(rec["tf1"], mm_scale)
+
+
+def parse_inst_dump(text):
+    """Строки `CreoExport inst`: {state: {member_id: {"file","path","tf1"}} }."""
+    res = {}
+    state = None
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("#STATE "):
+            state = s.split(" ", 1)[1].split(" exploded")[0].strip()
+            res[state] = {}
+        elif s.startswith("#INST ") and state is not None:
+            parts = s.split(" ", 4)
+            if len(parts) < 5:
+                continue
+            res[state][parts[1]] = {"file": parts[3], "path": parts[4]}
+        elif s.startswith("TF1 ") and state is not None:
+            keys = list(res[state])
+            if keys:
+                vals = [float(x) for x in s.split()[1:]]
+                if len(vals) == 12:
+                    res[state][keys[-1]]["tf1"] = vals
+    return res
+
+
+def _vrml_tf7(body):
+    seg_m = re.search(r"\bTransform\s*\{([^}]*)\}", body)
+    if not seg_m:
+        return None
+    seg = seg_m.group(1)
+    tr = re.search(r"\btranslation\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)", seg)
+    rot = re.search(r"\brotation\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)", seg)
+    if not tr or not rot:
+        return None
+    return [float(x) for x in tr.groups()] + [float(x) for x in rot.groups()]
+
+
+def member_blocks(main_text):
+    """Порядок DEF-блоков сборки = порядок обхода `_wrl_walk`: (member_id, url, def_name, tf7)."""
+    out = []
+    for m in re.finditer(r"\bDEF\s+(\S+)\s+Group\s*\{", main_text):
+        i, depth, j = m.end(), 1, m.end()
+        while j < len(main_text) and depth:
+            if main_text[j] == "{":
+                depth += 1
+            elif main_text[j] == "}":
+                depth -= 1
+            j += 1
+        body = main_text[i:j - 1]
+        mid = re.search(r"\bmember_id\s+(\d+)", body)
+        url = re.search(r"\bInline\s*\{\s*url\s*\[?\s*\"?([^\"\]\s]+)", body)
+        if m.group(1).startswith("Member_") and mid and url:
+            out.append((mid.group(1), url.group(1), m.group(1), _vrml_tf7(body)))
+    return out
+
+
+def build_from_live(vrml_dir, dump_text, mm_scale=1.0 / 1000.0):
+    """S3D4-сборка: геометрия+цвета из VRML, tf7 из VRML-TRANSFORM; для states
+    используются VRML state main (.wrl), если он есть; иначе J-Link-дамп pfc."""
+    main = None
+    for f in sorted(os.listdir(vrml_dir)):
+        if f.lower().endswith(".wrl") and "asm" in f.lower():
+            main = os.path.join(vrml_dir, f)
+            break
+    if not main:
+        return None
+    text = open(main, encoding="utf-8", errors="replace").read()
+    mesh = parse_wrl(text, base_dir=vrml_dir)
+    if not mesh or not mesh["verts"]:
+        return None
+    blocks = member_blocks(text)
+    if not blocks:
+        return None
+    D = parse_inst_dump(dump_text)
+    base = D.get("base") or {}
+    parent = os.path.dirname(vrml_dir.rstrip(os.sep))
+    instances = []
+    for mid, url, _defname, tf7 in blocks:
+        base_tf = tf7 if tf7 else _jlink_tf7(base.get(mid), mm_scale)
+        instances.append({"name": url, "tf": base_tf, "member_id": int(mid)})
+    counts = {}
+    face_inst = []
+    for i, (mid, url, _d, _tf7) in enumerate(blocks):
+        if url not in counts:
+            p = os.path.join(vrml_dir, url)
+            counts[url] = len((parse_wrl(open(p, encoding="utf-8", errors="replace").read()) or {}).get("faces") or [])
+        face_inst.extend([i] * counts[url])
+    if len(face_inst) != len(mesh.get("faces") or []):
+        face_inst = None
+    states = []
+    for stname, d in D.items():
+        if stname == "base":
+            continue
+        state_tf = {}
+        via = "jlink ComponentPath.GetTransform(true)"
+        state_dir = os.path.join(parent, stname)
+        state_main = None
+        if os.path.isdir(state_dir):
+            for f in sorted(os.listdir(state_dir)):
+                if f.lower().endswith(".wrl") and "asm" in f.lower():
+                    state_main = os.path.join(state_dir, f)
+                    break
+        if state_main:
+            via = "vrml state main .wrl"
+            for mid, url, _d, tf7 in member_blocks(open(state_main, encoding="utf-8", errors="replace").read()):
+                if tf7:
+                    state_tf[int(mid)] = tf7
+        entries = []
+        for i, (mid, url, _d, base_tf7) in enumerate(blocks):
+            mid_i = int(mid)
+            base_tf = base_tf7 if base_tf7 else _jlink_tf7(base.get(mid), mm_scale)
+            st_tf = state_tf.get(mid_i)
+            if st_tf is None:
+                st_tf = _jlink_tf7(d.get(mid), mm_scale)
+            if not base_tf or not st_tf:
+                continue
+            delta = _tf7_delta(base_tf, st_tf)
+            if any(abs(x) > 1e-9 for x in delta[:3]) or abs(delta[6]) > 1e-9:
+                entries.append({"inst": i, "tf": delta})
+        states.append({"name": stname, "entries": entries, "via": via})
+    mesh["source"] = "creo_vrml"
+    return {"mesh": mesh, "instances": instances, "states": states, "face_inst": face_inst}
+
+
 # ═════════════════════════════════────────────────────────────────────────────
 # Хранение в `mesh_blobs` + свежесть mtime/sha256
 # ═════════════════════════════════────────────────────────────────────────────
