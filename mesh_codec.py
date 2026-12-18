@@ -19,6 +19,7 @@ import zlib
 MAGIC = b"S3D1"
 MAGIC2 = b"S3D2"   # цветной заголовок: RGB 3 байта на грань внутри zlib-потока
 MAGIC3 = b"S3D3"   # V254: группы — varint n_groups в заголовке + varint groupIndex на грань в payload
+MAGIC4 = b"S3D4"   # сборки: фикс. порядок n_colors/n_groups/n_instances/n_states + инстансы/состояния
 FLAG_Q16 = 1   # int16 bbox-квантование
 FLAG_F32 = 2   # float32 (габарит > порога точности)
 ACC_LIMIT_MM = 1310.0
@@ -26,6 +27,7 @@ ACC_LIMIT_MM = 1310.0
 Q = struct.Struct("<h").pack
 F3 = struct.Struct("<3f").pack
 F6 = struct.Struct("<6f").pack
+F7 = struct.Struct("<7f").pack
 
 
 def accuracy_mm(span):
@@ -66,28 +68,41 @@ def _bbox(verts):
     return mins, maxs
 
 
-def encode(verts, faces=None, lines=None, colors=None, groups=None):
+def encode(verts, faces=None, lines=None, colors=None, groups=None,
+           instances=None, states=None, face_inst=None):
     """Сжать сетку (verts=[(x,y,z)], faces=[(i,j,k)], lines=[[i,...]]) в байты .s3d.
 
     colors=[(r,g,b)] — по одному RGB на грань: магия S3D2 (3 байта/грань в payload).
     groups=[g] — groupIndex на грань: магия S3D3 (varint n_groups в заголовке после
-    n_colors, varint groupIndex на грань в конце payload). Без groups — S3D1/S3D2."""
+    n_colors, varint groupIndex на грань в конце payload). Без groups — S3D1/S3D2.
+    instances=[{"name": path, "tf": [7f]}] / states=[{"name": str, "entries":
+    [{"inst": i, "tf": [7f]}]}] — магия S3D4: фикс. порядок n_colors/n_groups/
+    n_instances/n_states в заголовке, затем секции инстансов и состояний (tf =
+    перевод + ось + угол; тождество: 0,0,0, 0,0,1, 0)."""
     if not verts:
         raise ValueError("пустая сетка")
     faces = faces or []
     lines = lines or []
     colors = colors or []
     groups = groups or []
+    instances = instances or []
+    states = states or []
+    face_inst = face_inst or []
     mins, maxs = _bbox(verts)
     span = [maxs[a] - mins[a] for a in range(3)]
     use_f32 = any(accuracy_mm(s) >= 0.01 for s in span)
     flag = FLAG_F32 if use_f32 else FLAG_Q16
 
-    head = bytearray(MAGIC3 if groups else (MAGIC2 if colors else MAGIC))
+    magic = MAGIC4 if (instances or states) else (MAGIC3 if groups else (MAGIC2 if colors else MAGIC))
+    head = bytearray(magic)
     head.append(flag)
     head += F6(*mins, *span)
     head += _varint(len(verts)) + _varint(len(faces)) + _varint(len(lines))
-    if groups:
+    if magic == MAGIC4:
+        head += (_varint(len(colors)) + _varint(len(set(groups)))
+                 + _varint(len(instances)) + _varint(len(states))
+                 + _varint(len(face_inst)))
+    elif groups:
         head += _varint(len(colors)) + _varint(len(set(groups)))
     elif colors:
         head += _varint(len(colors))
@@ -116,6 +131,18 @@ def encode(verts, faces=None, lines=None, colors=None, groups=None):
                        max(0, min(255, int(c[2])))))
     for g in groups:
         body += _varint(g)
+    for inst in instances:
+        path = inst["name"].encode("utf-8")
+        body += _varint(len(path)) + path
+        body += F7(*inst["tf"])
+    for st in states:
+        name = st["name"].encode("utf-8")
+        body += _varint(len(name)) + name
+        body += _varint(len(st["entries"]))
+        for e in st["entries"]:
+            body += _varint(e["inst"]) + F7(*e["tf"])
+    for fi in face_inst:
+        body += _varint((fi << 1) ^ (fi >> 63))
 
     return bytes(head) + zlib.compress(bytes(body), 9)
 
@@ -123,11 +150,12 @@ def encode(verts, faces=None, lines=None, colors=None, groups=None):
 def decode(blob):
     """Разобрать .s3d в dict: bbox, verts, faces, lines, colors, flag, size.
 
-    Читает S3D1 (без цветов) и S3D2 (RGB на грань) — полная обратная совместимость."""
-    if not blob or blob[:4] not in (MAGIC, MAGIC2, MAGIC3):
-        raise ValueError("не .s3d: нет магии S3D1/S3D2/S3D3")
-    colored = blob[:4] in (MAGIC2, MAGIC3)
-    has_groups = blob[:4] == MAGIC3
+    Читает S3D1..S3D4 — полная обратная совместимость; для S3D1..S3D3
+    "instances" и "explode_states" — пустые списки."""
+    if not blob or blob[:4] not in (MAGIC, MAGIC2, MAGIC3, MAGIC4):
+        raise ValueError("не .s3d: нет магии S3D1/S3D2/S3D3/S3D4")
+    is4 = blob[:4] == MAGIC4
+    colored = blob[:4] in (MAGIC2, MAGIC3, MAGIC4)
     flag = blob[4]
     if flag not in (FLAG_Q16, FLAG_F32):
         raise ValueError("неизвестный флаг кодека: %d" % flag)
@@ -137,12 +165,18 @@ def decode(blob):
     n_verts, i = _varlen(head, 24)
     n_faces, i = _varlen(head, i)
     n_lines, i = _varlen(head, i)
-    n_colors = 0
-    if colored:
+    n_colors = n_groups = n_instances = n_states = n_face_inst = 0
+    if is4:
         n_colors, i = _varlen(head, i)
-    n_groups = 0
-    if has_groups:
         n_groups, i = _varlen(head, i)
+        n_instances, i = _varlen(head, i)
+        n_states, i = _varlen(head, i)
+        n_face_inst, i = _varlen(head, i)
+    else:
+        if colored:
+            n_colors, i = _varlen(head, i)
+        if blob[:4] == MAGIC3:
+            n_groups, i = _varlen(head, i)
     body = zlib.decompress(head[i:])
 
     verts = []
@@ -183,14 +217,44 @@ def decode(blob):
         p += 3
 
     groups = []
-    if has_groups:
+    if n_groups > 0:
         for _ in range(n_faces):
             g, p = _varlen(body, p)
             groups.append(g)
+
+    instances = []
+    for _ in range(n_instances):
+        ln, p = _varlen(body, p)
+        name = body[p:p + ln].decode("utf-8")
+        p += ln
+        instances.append({"name": name, "tf": list(struct.unpack("<7f", body[p:p + 28]))})
+        p += 28
+
+    explode_states = []
+    for _ in range(n_states):
+        ln, p = _varlen(body, p)
+        sname = body[p:p + ln].decode("utf-8")
+        p += ln
+        cnt, p = _varlen(body, p)
+        entries = []
+        for _ in range(cnt):
+            inst, p = _varlen(body, p)
+            if inst >= n_instances:
+                raise ValueError("индекс инстанса вне диапазона")
+            entries.append({"inst": inst, "tf": list(struct.unpack("<7f", body[p:p + 28]))})
+            p += 28
+        explode_states.append({"name": sname, "entries": entries})
+
+    face_inst = []
+    for _ in range(n_face_inst):
+        x, p = _varlen(body, p)
+        face_inst.append((x >> 1) ^ -(x & 1))
 
     return {"flag": flag,
             "bbox": (tuple(mins), tuple(mins[a] + span[a] for a in range(3))),
             "n_verts": n_verts, "n_faces": n_faces, "n_lines": n_lines,
             "n_groups": n_groups,
             "verts": verts, "faces": faces, "lines": lines, "colors": colors,
-            "groups": groups, "size": len(blob)}
+            "groups": groups, "instances": instances,
+            "explode_states": explode_states, "face_inst": face_inst,
+            "size": len(blob)}

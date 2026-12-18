@@ -1,11 +1,133 @@
 /* widget3d.js — V247: минимальный WebGL-вьювер .s3d для карточки `/plm/` и виджета
  * WordPress. Один код на обе среды: `MESH3D.render(canvas, data)`.
  * data: {verts:[[x,y,z],…], faces:[[i,j,k],…], lines:[[i,…],…], bbox:{min,max}}.
- * Мышь: тянуть = вращение, колесо = зум, двойной клик = сброс. wire=true — сетка.
+ * Мышь: тянуть = вращение (trackball-кватернион), колесо = плавный зум к курсору,
+ * двойной клик = сброс. wire=true — сетка.
+ * V255: `MESH3D.decode(blob)` — читает S3D1..S3D4 (эквивалент mesh_codec.decode;
+ * zlib через async DecompressionStream). S3D4: инстансы/состояния-разнесёнки
+ * (base_tf ∘ delta(t), вершина → инстанс по первой грани), UI «Разнести» +
+ * ползунок 0–100% + выбор состояния; кнопки видов: Изометрия/Спереди/Сверху/Справа.
  * Никаких внешних библиотек.
  */
 (function (global) {
   'use strict';
+
+  // ── кватернионы (trackball-камера и tf инстансов; tf = [px,py,pz, ax,ay,az, angle]) ──
+  function qMul(a, b) {
+    return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+            a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+            a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+  }
+  function qAxis(ax, ay, az, ang) {
+    var L = Math.sqrt(ax * ax + ay * ay + az * az);
+    if (!L || !ang) return [0, 0, 0, 1];
+    var s = Math.sin(ang / 2) / L;
+    return [ax * s, ay * s, az * s, Math.cos(ang / 2)];
+  }
+  function qRot(q, v) {
+    var w = q[3], x = q[0], y = q[1], z = q[2];
+    var tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
+  }
+  function qMat(q) { // мат3 (column-major) для GLSL uniform
+    var x = q[0], y = q[1], z = q[2], w = q[3];
+    return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
+            2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+            2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)];
+  }
+  function mulM(m, v) {
+    return [m[0] * v[0] + m[3] * v[1] + m[6] * v[2],
+            m[1] * v[0] + m[4] * v[1] + m[7] * v[2],
+            m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+  }
+  var ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+  // ── декодер S3D1..S3D4 (эквивалент mesh_codec.decode): varint + zlib(DEF) async ──
+  function varlen(u8, i) {
+    var val = 0, shift = 0;
+    for (;;) {
+      var b = u8[i]; i++;
+      val += (b & 0x7F) * Math.pow(2, shift);
+      if (!(b & 0x80)) return [val, i];
+      shift += 7;
+      if (shift > 49) throw new Error('varint повреждён');
+    }
+  }
+  function parseBody(magic, flag, mins, span, nV, nF, nL, nC, nG, nI, nS, nFI, body, size) {
+    var d = new DataView(body.buffer, body.byteOffset, body.byteLength);
+    var p = 0, verts = [], faces = [], lines = [], colors = [], groups = [], insts = [], states = [], fInst = [];
+    function vl() { var r = varlen(body, p); p = r[1]; return r[0]; }
+    var center = [mins[0] + span[0] / 2, mins[1] + span[1] / 2, mins[2] + span[2] / 2];
+    var step = [span[0] / 65535, span[1] / 65535, span[2] / 65535];
+    for (var k = 0; k < nV; k++) {
+      if (flag === 2) {
+        verts.push([d.getFloat32(p, true), d.getFloat32(p + 4, true), d.getFloat32(p + 8, true)]); p += 12;
+      } else {
+        var v = [];
+        for (var a = 0; a < 3; a++) { var qi = d.getInt16(p + a * 2, true); v.push(center[a] + qi * step[a]); }
+        verts.push(v); p += 6;
+      }
+    }
+    for (var f = 0; f < nF; f++) faces.push([vl(), vl(), vl()]);
+    for (var l = 0; l < nL; l++) { var ll = vl(), arr = []; for (var z2 = 0; z2 < ll; z2++) arr.push(vl()); lines.push(arr); }
+    for (var c = 0; c < nC; c++) { colors.push([body[p], body[p + 1], body[p + 2]]); p += 3; }
+    if (nG) for (var g = 0; g < nF; g++) groups.push(vl());
+    for (var i2 = 0; i2 < nI; i2++) {
+      var ln = vl(), tf = [];
+      insts.push({ name: new TextDecoder('utf-8').decode(body.subarray(p, p + ln)), size: ln }); p += ln;
+      for (var j = 0; j < 7; j++) tf.push(d.getFloat32(p + j * 4, true)); p += 28;
+      insts[i2].tf = tf;
+    }
+    for (var s = 0; s < nS; s++) {
+      var l2 = vl(), ents = [];
+      var nm = new TextDecoder('utf-8').decode(body.subarray(p, p + l2)); p += l2;
+      var cnt = vl();
+      for (var e = 0; e < cnt; e++) {
+        var ei = vl(), tf2 = [];
+        for (var j2 = 0; j2 < 7; j2++) tf2.push(d.getFloat32(p + j2 * 4, true)); p += 28;
+        ents.push({ inst: ei, tf: tf2 });
+      }
+      states.push({ name: nm, entries: ents });
+    }
+    for (var fi = 0; fi < nFI; fi++) { var x = vl(); fInst.push(x % 2 ? -Math.floor(x / 2) : Math.floor(x / 2)); }
+    return { flag: flag, magic: magic, size: size,
+      bbox: { min: mins, max: [mins[0] + span[0], mins[1] + span[1], mins[2] + span[2]] },
+      verts: verts, faces: faces, lines: lines, colors: colors, groups: groups,
+      instances: insts, explode_states: states, face_inst: fInst };
+  }
+  function decodeBlob(blob) {
+    var u8 = blob instanceof Uint8Array ? blob : new Uint8Array(blob);
+    if (u8.length < 29) return Promise.reject(new Error('не .s3d: нет магии S3D1/S3D2/S3D3/S3D4'));
+    var magic = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+    if (magic !== 'S3D1' && magic !== 'S3D2' && magic !== 'S3D3' && magic !== 'S3D4')
+      return Promise.reject(new Error('не .s3d: нет магии S3D1/S3D2/S3D3/S3D4'));
+    var flag = u8[4];
+    if (flag !== 1 && flag !== 2) return Promise.reject(new Error('неизвестный флаг кодека: ' + flag));
+    var d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var mins = [d.getFloat32(5, true), d.getFloat32(9, true), d.getFloat32(13, true)];
+    var span = [d.getFloat32(17, true), d.getFloat32(21, true), d.getFloat32(25, true)];
+    var i = 29, r, nV, nF, nL, nC = 0, nG = 0, nI = 0, nS = 0, nFI = 0;
+    r = varlen(u8, i); nV = r[0]; i = r[1];
+    r = varlen(u8, i); nF = r[0]; i = r[1];
+    r = varlen(u8, i); nL = r[0]; i = r[1];
+    if (magic === 'S3D4') {
+      r = varlen(u8, i); nC = r[0]; i = r[1]; r = varlen(u8, i); nG = r[0]; i = r[1];
+      r = varlen(u8, i); nI = r[0]; i = r[1]; r = varlen(u8, i); nS = r[0]; i = r[1];
+      r = varlen(u8, i); nFI = r[0]; i = r[1];
+    } else {
+      if (magic !== 'S3D1') { r = varlen(u8, i); nC = r[0]; i = r[1]; }
+      if (magic === 'S3D3') { r = varlen(u8, i); nG = r[0]; i = r[1]; }
+    }
+    var payload = u8.subarray(i);
+    if (!payload.length) return Promise.resolve(parseBody(magic, flag, mins, span, nV, nF, nL, nC, nG, nI, nS, nFI, new Uint8Array(0), u8.length));
+    if (typeof DecompressionStream === 'undefined')
+      return Promise.reject(new Error('payload zlib: нет DecompressionStream — payload не разжать'));
+    var ds = new DecompressionStream('deflate');
+    return new Response(new Blob([payload]).stream().pipeThrough(ds)).arrayBuffer().then(function (ab) {
+      return parseBody(magic, flag, mins, span, nV, nF, nL, nC, nG, nI, nS, nFI, new Uint8Array(ab), u8.length);
+    });
+  }
 
   function render(canvas, data, opts) {
     opts = opts || {};
@@ -21,14 +143,22 @@
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
-    var zoom = 1, rx = -0.5, ry = 0.6, wire = !!opts.wire;
+    var zoom = 1, off = [0, 0, 0], wire = !!opts.wire;
+    var extF = 1, ccT = [0, 0, 0];
+    var q0 = qMul(qAxis(1, 0, 0, -0.5), qAxis(0, 1, 0, 0.6)); // вид = прежний rx=-0.5, ry=0.6
+    var q = q0.slice();
+    var VIEW_Q = {
+      iso: qAxis(-1, 1, 0, 2.18563),           // Изометрия: направление (1,1,1) → -Z
+      front: qAxis(1, 0, 0, -Math.PI / 2),     // Спереди (камера со стороны +Y)
+      top: qAxis(1, 0, 0, Math.PI),            // Сверху (камера со стороны +Z)
+      right: qAxis(0, 1, 0, Math.PI / 2)       // Справа (камера со стороны +X)
+    };
+    var target = null, raf = null;
 
     var vs = 'attribute vec3 p; attribute vec3 col;' +
-      'varying vec3 vcol; uniform float zoom, rx, ry, sc, bias;' +
-      'void main(){ float cx=cos(rx),sx=sin(rx),cy=cos(ry),sy=sin(ry);' +
-      'vec3 q=p; q=mat3(cy,0.,sy, 0.,1.,0., -sy,0.,cy)*q;' +
-      'q=mat3(1.,0.,0., 0.,cx,-sx, 0.,sx,cx)*q;' +
-      'gl_Position=vec4(q.x*zoom*sc, q.y*zoom*sc, q.z*zoom*sc*0.25-bias,1.0); vcol=col; }';
+      'varying vec3 vcol; uniform float zoom, sc, bias; uniform mat3 rotM; uniform vec3 off;' +
+      'void main(){ vec3 r=rotM*p; vec3 t=r+off;' +
+      'gl_Position=vec4(t.x*zoom*sc, t.y*zoom*sc, t.z*zoom*sc*0.25-bias,1.0); vcol=col; }';
     var fs = 'precision mediump float; varying vec3 vcol; void main(){ gl_FragColor=vec4(vcol,1.0); }';
     function sh(t, src) {
       var s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s;
@@ -38,10 +168,10 @@
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
     gl.linkProgram(prog); gl.useProgram(prog);
     var uZoom = gl.getUniformLocation(prog, 'zoom'),
-        uRx = gl.getUniformLocation(prog, 'rx'),
-        uRy = gl.getUniformLocation(prog, 'ry'),
         uSc = gl.getUniformLocation(prog, 'sc'),
-        uBias = gl.getUniformLocation(prog, 'bias');
+        uBias = gl.getUniformLocation(prog, 'bias'),
+        uRotM = gl.getUniformLocation(prog, 'rotM'),
+        uOff = gl.getUniformLocation(prog, 'off');
     var aP = gl.getAttribLocation(prog, 'p'), aC = gl.getAttribLocation(prog, 'col');
     gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aC);
     gl.clearColor(0.933, 0.949, 0.965, 1.0);
@@ -53,23 +183,78 @@
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
 
-    var nv = data.verts.map(function (v) {
+    var nvBase = data.verts.map(function (v) {
       return [(v[0] - c[0]) / span, (v[1] - c[1]) / span, (v[2] - c[2]) / span];
     });
+
+    // S3D4: вершина относится к инстансу по первой его грани (face_inst → inst, -1 = корень)
+    var insts = data.instances || [], states = data.explode_states || [];
+    var stateIdx = 0, pct = 0, exploded = false, vInst = null, cache = null;
+    for (var si = 0; si < states.length; si++) {
+      if (states[si].entries.length) { stateIdx = si; break; }
+    }
+    if (insts.length) {
+      var faces0 = data.faces || [], fInst0 = data.face_inst || [];
+      vInst = new Array(data.verts.length).fill(-1);
+      for (var f0 = 0; f0 < faces0.length; f0++) {
+        var ii0 = fInst0[f0];
+        if (ii0 === undefined) continue;
+        for (var k0 = 0; k0 < 3; k0++) {
+          var vi = faces0[f0][k0];
+          if (vInst[vi] === -1) vInst[vi] = ii0;
+        }
+      }
+    }
+    function tfPart(tf, ang) {
+      var L = Math.sqrt(tf[3] * tf[3] + tf[4] * tf[4] + tf[5] * tf[5]);
+      return {
+        R: L && ang ? qMat(qAxis(tf[3], tf[4], tf[5], ang)) : ID3,
+        p: [tf[0] / span, tf[1] / span, tf[2] / span]
+      };
+    }
+    function buildNv(t) {
+      if (!insts.length) return nvBase;
+      var ents = {};
+      if (states[stateIdx]) states[stateIdx].entries.forEach(function (e) { ents[e.inst] = e.tf; });
+      cache = insts.map(function (inst, idx) {
+        var dtf = ents[idx] ? ents[idx] : [0, 0, 0, 0, 0, 1, 0];
+        return { b: tfPart(inst.tf, inst.tf[6]), d: t ? tfPart(dtf, dtf[6] * t) : null };
+      });
+      return nvBase.map(function (v, i) {
+        var ii = vInst[i];
+        if (ii < 0 || ii >= insts.length) return v;
+        var pc = cache[ii], x = v, y = v[1], z = v[2];
+        if (pc.d) { var r = mulM(pc.d.R, v); x = r[0] + pc.d.p[0]; y = r[1] + pc.d.p[1]; z = r[2] + pc.d.p[2]; }
+        var f = mulM(pc.b.R, [x, y, z]);
+        return [f[0] + pc.b.p[0], f[1] + pc.b.p[1], f[2] + pc.b.p[2]];
+      });
+    }
 
     function draw() {
       gl.viewport(0, 0, W, H);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform1f(uZoom, zoom); gl.uniform1f(uRx, rx); gl.uniform1f(uRy, ry);
-      gl.uniform1f(uSc, 0.42);
+      var nv = buildNv(exploded ? pct : 0);
+      // bbox сцены — от transformed-вершин (иначе 100% разнесёнка обрезается камерой)
+      if (insts.length) {
+        var mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+        for (var bb = 0; bb < nv.length; bb++) {
+          for (var ax = 0; ax < 3; ax++) {
+            if (nv[bb][ax] < mn[ax]) mn[ax] = nv[bb][ax];
+            if (nv[bb][ax] > mx[ax]) mx[ax] = nv[bb][ax];
+          }
+        }
+        var ext = 0;
+        for (var ax2 = 0; ax2 < 3; ax2++) { ccT[ax2] = (mn[ax2] + mx[ax2]) / 2; ext = Math.max(ext, (mx[ax2] - mn[ax2]) / 2); }
+        extF = Math.min(1, 0.5 / (ext || 0.5));
+        for (var bb2 = 0; bb2 < nv.length; bb2++) nv[bb2] = [nv[bb2][0] - ccT[0], nv[bb2][1] - ccT[1], nv[bb2][2] - ccT[2]];
+      } else { extF = 1; ccT = [0, 0, 0]; }
+      gl.uniform1f(uZoom, zoom); gl.uniform1f(uSc, 0.42 * extF);
+      gl.uniformMatrix3fv(uRotM, false, new Float32Array(qMat(q)));
+      gl.uniform3f(uOff, off[0], off[1], off[2]);
 
       var faces = data.faces || [], lines = data.lines || [], groups = data.groups || [];
       var nF = faces.length;
-      var cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
-      function rot(n) {
-        var x1 = cy * n[0] + sy * n[2], y1 = n[1], z1 = -sy * n[0] + cy * n[2];
-        return [x1, cx * y1 - sx * z1, sx * y1 + cx * z1];
-      }
+      function rot(n) { return qRot(q, n); }
       var nrm = [], st = [];
       for (var f = 0; f < nF; f++) {
         var t = faces[f], a = t[0], b = t[1], d = t[2];
@@ -167,17 +352,84 @@
       var px = e.clientX, py = e.clientY, down = true;
       canvas.onmousemove = function (e2) {
         if (!down) return;
-        ry += (e2.clientX - px) * 0.01; rx += (e2.clientY - py) * 0.01;
-        px = e2.clientX; py = e2.clientY; draw();
+        var dx = e2.clientX - px, dy = e2.clientY - py; px = e2.clientX; py = e2.clientY;
+        var L = Math.sqrt(dx * dx + dy * dy); if (!L) return;
+        q = qMul(qAxis(dy, dx, 0, L * 0.01), q);  // trackball: накопление, без gimbal-lock
+        draw();
       };
       canvas.onmouseup = function () { canvas.onmousemove = null; down = false; };
     };
+    function stepZoom() {
+      raf = null;
+      if (!target) return;
+      zoom += (target.z - zoom) * 0.3;
+      for (var a = 0; a < 3; a++) off[a] += (target.o[a] - off[a]) * 0.3;
+      var done = Math.abs(target.z - zoom) < 1e-4 && Math.abs(target.o[0] - off[0]) < 1e-4 &&
+                 Math.abs(target.o[1] - off[1]) < 1e-4;
+      draw();
+      if (!done) raf = requestAnimationFrame(stepZoom);
+    }
     canvas.onwheel = function (e) {
-      zoom = Math.max(0.2, Math.min(6, zoom * (e.deltaY < 0 ? 1.12 : 0.9))); draw();
+      var z2 = Math.max(0.2, Math.min(6, zoom * (e.deltaY < 0 ? 1.12 : 0.9)));
+      var k = 0.42 * extF, k1 = zoom / z2 - 1;   // знак: точка под курсором остаётся на месте
+      var gx = (2 * e.clientX / W - 1) / (zoom * k), gy = (1 - 2 * e.clientY / H) / (zoom * k);
+      target = { z: z2, o: [off[0] + (gx - off[0]) * k1, off[1] + (gy - off[1]) * k1, off[2]] };
+      if (typeof requestAnimationFrame !== 'undefined') raf = requestAnimationFrame(stepZoom);
+      else { zoom = target.z; off = target.o; draw(); }
     };
-    canvas.ondblclick = function () { rx = -0.5; ry = 0.6; zoom = 1; draw(); };
+    function setView(name) { q = VIEW_Q[name] || q; draw(); }
+    canvas.ondblclick = function () { q = q0.slice(); zoom = 1; off = [0, 0, 0]; target = null; draw(); };
+
+    // UI контролы S3D4 (скрыты для .prt/без инстансов); tooltip при пустых entries состояния
+    var syncUi = function () {};
+    if (insts.length && typeof document !== 'undefined' && canvas.parentNode) {
+      var parent = canvas.parentNode, ui = document.createElement('div');
+      var btn = document.createElement('button');
+      btn.textContent = 'Разнести';
+      btn.onclick = function () { exploded = !exploded; draw(); };
+      ui.appendChild(btn);
+      if (states.length > 1) {
+        var sel = document.createElement('select');
+        states.forEach(function (st, i) {
+          var o = document.createElement('option');
+          o.value = String(i); o.textContent = st.name; sel.appendChild(o);
+        });
+        sel.value = String(stateIdx);
+        sel.onchange = function () { stateIdx = Number(sel.value); syncUi(); draw(); };
+        ui.appendChild(sel);
+      }
+      var rng = document.createElement('input');
+      rng.type = 'range'; rng.min = 0; rng.max = 100; rng.value = 0;
+      rng.oninput = function () { pct = Number(rng.value) / 100; draw(); };
+      ui.appendChild(rng);
+      syncUi = function () {
+        var st = states[stateIdx], empty = !st || !st.entries.length;
+        rng.disabled = empty;
+        rng.title = empty ? 'НЕТ ДАННЫХ по смещениям (CREOSON/pfc — identities)' : '';
+      };
+      syncUi();
+      var vrow = document.createElement('div');
+      ['iso', 'front', 'top', 'right'].forEach(function (v) {
+        var b = document.createElement('button');
+        b.textContent = { iso: 'Изометрия', front: 'Спереди', top: 'Сверху', right: 'Справа' }[v];
+        b.onclick = function () { setView(v); };
+        vrow.appendChild(b);
+      });
+      parent.appendChild(ui); parent.appendChild(vrow);
+    }
+
     draw();
-    return { redraw: draw, setWire: function (v) { wire = v; draw(); } };
+    return {
+      redraw: draw,
+      setWire: function (v) { wire = v; draw(); },
+      setView: setView,
+      setExplode: function (nameOrIdx, percent) {
+        if (typeof nameOrIdx === 'number') stateIdx = nameOrIdx;
+        else for (var i = 0; i < states.length; i++) if (states[i].name === nameOrIdx) { stateIdx = i; break; }
+        if (percent !== undefined) pct = Math.max(0, Math.min(1, percent));
+        exploded = true; syncUi(); draw();
+      }
+    };
   }
 
   function render2d(canvas, data, opts) {
@@ -278,5 +530,5 @@
     return { redraw: draw, setWire: function () { draw(); } };
   }
 
-  global.MESH3D = { render: render, render2d: render2d };
+  global.MESH3D = { render: render, render2d: render2d, decode: decodeBlob };
 })(typeof window !== 'undefined' ? window : globalThis);

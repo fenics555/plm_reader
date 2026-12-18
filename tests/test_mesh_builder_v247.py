@@ -21,6 +21,7 @@ import engine as E                # noqa: E402
 import mesh_builder as MB         # noqa: E402
 import mesh_codec as MC           # noqa: E402
 import plm_parse                  # noqa: E402
+import explode_collect as EC      # noqa: E402
 
 FAILS = []
 SANDBOX = os.path.join(tempfile.gettempdir(), "kilo", "mesh_v247")
@@ -102,6 +103,80 @@ check("11. приоритет creo_vrml сохранён (набросок не 
       r_sk["source"])
 back = MC.decode(r_cr["blob"])
 check("12. BLOB читается кодеком", back["n_verts"] == 3 and back["n_faces"] == 1)
+
+# ── V255: S3D4-разнесёнки (mock, без CREOSON) ──────────────────────────────
+def close7(a, b):
+    return len(a) == len(b) and all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+
+inst = [{"name": "pin001.prt", "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]},
+        {"name": "pin002.prt", "tf": [5.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]}]
+st = [{"name": "BASE", "entries": [{"inst": 0, "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]},
+                                   {"inst": 1, "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]}]},
+      {"name": "JPEG", "entries": [{"inst": 0, "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]},
+                                   {"inst": 1, "tf": [30.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.5707963267948966]}]}]
+blob4 = MC.encode([(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)], [(0, 1, 2)],
+                  instances=inst, states=st)
+b4 = MC.decode(blob4)
+check("13. S3D4 round-trip: магия + instances", blob4[:4] == b"S3D4" and b4["instances"] == inst,
+      str(b4.get("instances")))
+check("14. S3D4 round-trip: states (угол в допуске float32)",
+      len(b4["explode_states"]) == 2 and b4["explode_states"][0]["name"] == "BASE" and
+      close7(b4["explode_states"][1]["entries"][1]["tf"], st[1]["entries"][1]["tf"]),
+      str(b4.get("explode_states")))
+wrl_t = ('#VRML V2.0 utf3\nTransform{translation 10 0 0 rotation 0 0 1 1.5707963267948966} '
+         'Inline{url ["pin002.prt.wrl"]}')
+pairs = EC.vrml_instances(wrl_t)
+check("15. vrml_instances: Transform перед Inline",
+      len(pairs) == 1 and pairs[0][0] == "pin002.prt.wrl" and
+      close7(pairs[0][1], [10.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.5707963267948966]), str(pairs))
+check("16. tf7_delta: чистый перевод",
+      close7(EC.tf7_delta([1, 2, 3, 0, 0, 1, 0], [4, 2, 3, 0, 0, 1, 0]), [3, 0, 0, 0, 0, 1, 0]),
+      str(EC.tf7_delta([1, 2, 3, 0, 0, 1, 0], [4, 2, 3, 0, 0, 1, 0])))
+check("17. tf7_delta: единичная матрица → [0,0,0, 0,0,1, 0]",
+      EC.tf7_delta([0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 1, 0]) == [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+n_before = con.execute("SELECT COUNT(*) FROM mesh_blobs").fetchone()[0]
+row0 = MB.store(None, p1, "PIN001", {"verts": [(0.0, 0.0, 0.0)], "faces": [], "lines": [],
+                                     "source": "sketch"}, write_db=False)
+check("18. store(write_db=False): blob без обращения к `mesh_blobs`",
+      row0 and row0["size"] > 0 and row0["blob"][:4] in (b"S3D1", b"S3D2", b"S3D3") and
+      con.execute("SELECT COUNT(*) FROM mesh_blobs").fetchone()[0] == n_before,
+      "size=%s" % (row0["size"] if row0 else None))
+binf = os.path.join(model_dir, "fake.asm.1")
+open(binf, "wb").write(b"HDR" + b"\xe3\x8a\x3a\x81\xf4JPEG\x00\x00" +
+                        b"\xe3\x8a\x3b\x81\xf4KATALOG\x00\x00" + b"\x81\xf4\x01\x8f\x00")
+names = EC.asm_state_names(binf)
+check("19. asm_state_names (mock binary): имена из `81 f4 имя 00`, tf=None с НЕТ ДАННЫХ",
+      names and [n["name"] for n in names] == ["JPEG", "KATALOG"] and
+      all(n["tf"] is None and "НЕТ ДАННЫХ" in n["note"] for n in names), str(names))
+wrl_main2 = ('#VRML V2.0 utf3\nTransform{translation 0 0 0 rotation 0 0 1 0} '
+             'Inline{url ["c1.wrl"]}\nTransform{translation 5 0 0 rotation 0 0 1 0} '
+             'Inline{url ["c2.wrl"]}')
+sd = os.path.join(SANDBOX, "mockwrl")
+os.makedirs(sd, exist_ok=True)
+open(os.path.join(sd, "c1.wrl"), "w", encoding="utf-8").write(wrl)
+open(os.path.join(sd, "c2.wrl"), "w", encoding="utf-8").write(wrl)
+pairs2 = EC.vrml_instances(wrl_main2)
+blocks = EC.face_inst_map(wrl_main2,
+                          {os.path.join(sd, "c1.wrl"): wrl, os.path.join(sd, "c2.wrl"): wrl},
+                          pairs2)
+mm = MB.parse_wrl(wrl_main2, base_dir=sd)
+check("20. face_inst: root=-1, блок на каждое Inline-вхождение",
+      blocks == [0, 0, 1, 1] and len(blocks) == len(mm["faces"]), str(blocks))
+blob5 = MC.encode(mm["verts"], mm["faces"], instances=[{"name": u, "tf": tf} for u, tf in pairs2],
+                  states=[{"name": "JPEG", "entries": []}], face_inst=blocks)
+d5 = MC.decode(blob5)
+check("21. face_inst round-trip: блоки + state без фейков (entries=0)",
+      d5["face_inst"] == blocks and len(d5["instances"]) == 2 and
+      len(d5["explode_states"]) == 1 and d5["explode_states"][0]["entries"] == [],
+      str(d5.get("face_inst")))
+r5 = MB.store(None, p2, "PIN002", {"verts": mm["verts"], "faces": mm["faces"], "lines": [],
+                                   "source": "creo_vrml"},
+              instances=[{"name": u, "tf": tf} for u, tf in pairs2],
+              states=[{"name": "JPEG", "entries": []}], face_inst=blocks, write_db=False)
+check("22. store с face_inst — S3D4 без обращения к `mesh_blobs`",
+      r5 and r5["blob"][:4] == b"S3D4" and MC.decode(r5["blob"])["face_inst"] == blocks and
+      con.execute("SELECT COUNT(*) FROM mesh_blobs").fetchone()[0] == n_before,
+      str(r5 and r5["blob"][:4]))
 
 con.close()
 print("")

@@ -666,13 +666,20 @@ def is_fresh(con, path, row=None, src=None):
     return False, row
 
 
-def store(con, path, model, mesh, src_sha=None, src_mtime=None, commit=True):
-    """Записать/обновить ячейку с приоритетом источника (creo_vrml не перетирается наброском)."""
+def store(con, path, model, mesh, src_sha=None, src_mtime=None, commit=True,
+          instances=None, states=None, face_inst=None, write_db=True):
+    """Записать/обновить ячейку с приоритетом источника (creo_vrml не перетирается наброском).
+    V255: instances/states/face_inst → S3D4; write_db=False — blob считается без обращения к `mesh_blobs`."""
+    blob = C.encode(mesh["verts"], mesh.get("faces"), mesh.get("lines"),
+                    mesh.get("colors") or None, mesh.get("groups") or None,
+                    instances, states, face_inst)
+    if not write_db:
+        return {"path": path, "model": _canon_model(model), "blob": blob, "size": len(blob),
+                "source": mesh["source"], "n_verts": len(mesh["verts"]),
+                "n_faces": len(mesh.get("faces") or []), "n_lines": len(mesh.get("lines") or [])}
     old = con.execute("SELECT * FROM %s WHERE path=?" % TABLE, (path,)).fetchone()
     if old and PRIORITY.get(old["source"], 0) > PRIORITY.get(mesh["source"], 0):
         return old
-    blob = C.encode(mesh["verts"], mesh.get("faces"), mesh.get("lines"),
-                    mesh.get("colors") or None, mesh.get("groups") or None)
     try:
         st = os.stat(path)
     except OSError:

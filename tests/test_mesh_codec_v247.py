@@ -87,6 +87,59 @@ try:
 except ValueError:
     check("10. пустая сетка — ValueError", True)
 
+# ── 5) S3D4: инстансы и explode-состояния (сборка) ──────────────────────────
+def tf_close(a, b):
+    return all(abs(x - y) < 1e-6 for x, y in zip(a, b))
+
+insts = [{"name": "top/feature_1/prt_10", "tf": [12.5, -3.0, 40.0, 0.0, 0.0, 1.0, 0.785398]},
+         {"name": "top/sub_assy/shell_2", "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]}]
+states = [{"name": "state_1", "entries": [{"inst": 0, "tf": [100.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]}]},
+          {"name": "state_2", "entries": [{"inst": 0, "tf": [300.0, 50.0, -20.0, 0.0, 0.0, 1.0, 1.570796]},
+                                          {"inst": 1, "tf": [150.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]}]}]
+b4 = C.encode(verts, faces, lines, instances=insts, states=states)
+check("11. S3D4 magic", b4[:4] == b"S3D4")
+d4 = C.decode(b4)
+check("12. S3D4 roundtrip инстансы", len(d4["instances"]) == 2
+      and d4["instances"][0]["name"] == insts[0]["name"]
+      and d4["instances"][1]["name"] == insts[1]["name"]
+      and tf_close(d4["instances"][0]["tf"], insts[0]["tf"])
+      and tf_close(d4["instances"][1]["tf"], insts[1]["tf"]))
+check("13. S3D4 roundtrip explode-состояния", len(d4["explode_states"]) == 2
+      and [s["name"] for s in d4["explode_states"]] == ["state_1", "state_2"]
+      and len(d4["explode_states"][0]["entries"]) == 1
+      and len(d4["explode_states"][1]["entries"]) == 2
+      and d4["explode_states"][1]["entries"][0]["inst"] == 0
+      and d4["explode_states"][1]["entries"][1]["inst"] == 1
+      and tf_close(d4["explode_states"][0]["entries"][0]["tf"], states[0]["entries"][0]["tf"])
+      and tf_close(d4["explode_states"][1]["entries"][1]["tf"], states[1]["entries"][1]["tf"]))
+check("14. S3D4 — базовая payload цела",
+      d4["n_verts"] == 900 and d4["n_faces"] == 1200 and d4["n_lines"] == 100)
+
+# ── 6) обратная совместимость S3D1/S3D3 ──────────────────────────────────────
+g3 = C.encode(verts, faces, lines, groups=[0, 1] * 600)
+d3 = C.decode(g3)
+check("15. совместимость S3D3", g3[:4] == b"S3D3" and d3["groups"] == [0, 1] * 600
+      and d3["instances"] == [] and d3["explode_states"] == [])
+d1 = C.decode(blob)
+check("16. совместимость S3D1", blob[:4] == b"S3D1" and d1["instances"] == []
+      and d1["explode_states"] == [] and d1["n_groups"] == 0)
+try:
+    bbad = C.encode(verts, states=[{"name": "x", "entries": [{"inst": 9, "tf": [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]}]}])
+    C.decode(bbad)
+    check("17. индекс инстанса вне диапазона — ValueError", False, "не бросил")
+except ValueError:
+    check("17. индекс инстанса вне диапазона — ValueError", True)
+
+fi = [0, -1, 2, -1, 1]
+b5 = C.encode(verts, faces, lines, instances=insts, states=states, face_inst=fi)
+d5 = C.decode(b5)
+check("18. face_inst round-trip (включая -1)", d5["face_inst"] == fi)
+d5b = C.decode(C.encode(verts, faces, lines, instances=insts, states=states))
+check("19. S3D4 без face_inst — пустой список", d5b["face_inst"] == []
+      and d5["n_faces"] == 1200 and d5["instances"][1]["name"] == insts[1]["name"])
+check("20. правило zigzag", ((-1 << 1) ^ (-1 >> 63)) == 1 and ((2 << 1) ^ (2 >> 63)) == 4
+      and (1 >> 1) ^ -(1 & 1) == -1 and (4 >> 1) ^ -(4 & 1) == 2)
+
 print("")
 print("ИТОГ: " + ("ВСЁ ОК" if not FAILS else "ПРОВАЛЫ: " + ", ".join(FAILS)))
 sys.exit(0 if not FAILS else 1)

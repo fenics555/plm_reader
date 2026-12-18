@@ -1,5 +1,10 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 18.12.2026 11:00 · **V255** — S3D4: instances + explode_states + face_inst (zigzag), обратная совместимость S3D1..S3D3; explode_collect.py (CREOSON view:list_exploded — имена; дельты только из реальных данных — НЕТ ДАННЫХ не выдумывается); UI «Разнести» + ползунок 0–100% + селектор состояний, Trackball-кватернион, зум к курсору, виды Изом/Спереди/Сверху/Справа — в widget3d.js, Просмотр_3D.html, WP_СНИППЕТ_3D_ПЛЕЕР.php; decode S3D1..S3D4; bbox пересчитывается при разнесении.
+> · на диске: `DF-401-002.s3d` на Z: пересобран в S3D4 (6722/13162/7115, colors 13162 = оригинал, groups 310, inst=20 реальные VRML tf, states=3 имени JPEG/KATALOG/РАЗНЕСЕНИЕ ПО УМОЛЧАНИЮ, entries пустые — НЕТ ДАННЫХ, face_inst=13162); бэкап оригинала `D:\AI\backup\Z_3D_2026-12-18\DF-401-002.s3d`; скриншоты живого браузера (headless CDP 9223) проверены, DeepSeek-вердикт UNTRUSTED получен, png удалены; CDP 9222 на основном профиле — недоступен (политика). Пороги `SKILL_ide_noga_health.md` §2.1 выровнены под `key_rule.json` (262k: 45/85/92).
+> · в git: коммит по pathspec (mesh_codec.py, mesh_builder.py, explode_collect.py, plm_reader.py, tests, ui/plm/widget3d.js, version.json, tool.json, STATE.md) + `git push origin master`; указатель подмодуля в `D:\AI` обновлён; `SKILL_ide_noga_health.md` — коммит в `D:\AI\repo`.
+> · работает: тесты codec 20/20, builder 22/22, v195_names, links_channels, `smoke_plm_reader.py` SMOKE OK, `node --check` чистый (три вьювера), `make_version_json --verify` — манифест совпадает (61 файлов); узел Z: обновлён по штатному механизму (`/api/plm/system/update`, apply=true).
+
 > **Обновлено:** 18.12.2026 05:50 · **V254** — батл 3D (раунды 12–15): S3D3 + smooth-группы + per-frame edge-фильтр
 > · на диске: `mesh_codec.py` — магия `S3D3`, varint `n_groups` после n_colors, `groupIndex[nF]`, roundtrip OK;
 >   `mesh_builder.py` — `Normal`+`normalIndex` парсятся, `_smooth_groups` (union-find по ni; fallback dihedral ≤25°),
