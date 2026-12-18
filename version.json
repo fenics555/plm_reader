@@ -2,7 +2,7 @@
  "version": "V255",
  "version_num": 255,
  "date": "18.12.2026",
- "notes": "V255 S3D4 instances+explode_states+face_inst; explode_collect CREOSON; UI Razneseni+slider 0-100+state selector; Trackball quaternion camera, zoom to cursor, standard views; decode S3D1..S3D4 in three viewers; bbox recompute on explode",
+ "notes": "V255 rebuild manifest after STATE.md",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "7467bdcf34aa72f52d807f18a13c359c22ef7f42a2677f7d6257d19c5d6a02b1",
+  "STATE.md": "12ace7ee37a5b5a91fa287d70773d90d36a066234e35e17dd9b29d9efd4b5f3f",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
