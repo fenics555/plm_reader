@@ -167,10 +167,10 @@
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
     var zoom = 1, off = [0, 0, 0], wire = !!opts.wire;
     var extF = 1, ccT = [0, 0, 0];
-  var ET_AZ = 46, ET_EL = -54;   // стартовый ракурс по эталону: вертикаль экрана = -Y (втулка в эталоне сверху)
+  var ET_AZ = 90, ET_EL = 30;   // стартовый ракурс по эталону: экранная вертикаль = -Z (ось втулки/вала), горизонталь = X (разъём вилки)
   var q0 = qLookAt([Math.cos(ET_EL * Math.PI / 180) * Math.cos(ET_AZ * Math.PI / 180),
                     Math.cos(ET_EL * Math.PI / 180) * Math.sin(ET_AZ * Math.PI / 180),
-                    Math.sin(ET_EL * Math.PI / 180)], [0, -1, 0]);
+                     Math.sin(ET_EL * Math.PI / 180)], [0, 0, -1]);
     var q = q0.slice();
     var VIEW_Q = {
       iso: qAxis(-1, 1, 0, 2.18563),           // Изометрия: направление (1,1,1) → -Z
@@ -183,7 +183,7 @@
     var vs = 'attribute vec3 p; attribute vec3 col;' +
       'varying vec3 vcol; uniform float zoom, sc, bias; uniform mat3 rotM; uniform vec3 off;' +
       'void main(){ vec3 r=rotM*p; vec3 t=r+off;' +
-      'gl_Position=vec4(t.x*zoom*sc, t.y*zoom*sc, t.z*zoom*sc*0.25-bias,1.0); vcol=col; }';
+      'gl_Position=vec4(t.x*zoom*sc, t.y*zoom*sc, t.z*zoom*sc-bias,1.0); vcol=col; }';
     var fs = 'precision mediump float; varying vec3 vcol; void main(){ gl_FragColor=vec4(vcol,1.0); }';
     function sh(t, src) {
       var s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s;
@@ -497,7 +497,7 @@
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
-      var zoom = opts.zoom || 1, rx = opts.rx === undefined ? Math.PI : opts.rx,
+      var zoom = opts.zoom || 1, rx = opts.rx === undefined ? -Math.PI / 2 : opts.rx,
         ry = opts.ry === undefined ? 15 * Math.PI / 180 : opts.ry;
     var colors = data.colors || [];
     function draw() {
