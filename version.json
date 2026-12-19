@@ -2,7 +2,7 @@
  "version": "V257",
  "version_num": 257,
  "date": "19.12.2026",
- "notes": "V257: aspect fit by live render - szM equal scale, up=Z axis, az=90 el=30, widget3d rx=-PI/2, STATE.md",
+ "notes": "V257: STATE updated, r14 saved, report and skills tails completed",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "b45f206c3b38d343519afa86395260c9a0b41e7aec4d18c2bb9e3683c78c12be",
+  "STATE.md": "e3fa321024f7de917aa7c8d3020786ad65b37ef4242f9ee6693fb06f9f346cee",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
