@@ -30,11 +30,15 @@ F6 = struct.Struct("<6f").pack
 F7 = struct.Struct("<7f").pack
 
 
-def accuracy_mm(span):
-    """Худшая полушаговая ошибка квантования (мм) при данном span по оси."""
-    if span <= 0.0:
+def accuracy_mm(span_m):
+    """Худшая полушаговая ошибка квантования (мм) при данном span по оси.
+
+    span — в метрах (единицы VRML/mesh = 1:1 с Creo); ошибка в мм = span_m * 1000 / 131070.
+    Порог ACC_LIMIT_MM — в миллиметрах, поэтому перевод единиц здесь обязателен.
+    """
+    if span_m <= 0.0:
         return 0.0
-    return span / 131070.0
+    return span_m * 1000.0 / 131070.0
 
 
 def _varint(n):
@@ -90,7 +94,7 @@ def encode(verts, faces=None, lines=None, colors=None, groups=None,
     face_inst = face_inst or []
     mins, maxs = _bbox(verts)
     span = [maxs[a] - mins[a] for a in range(3)]
-    use_f32 = any(accuracy_mm(s) >= 0.01 for s in span)
+    use_f32 = bool(instances or states) or any(accuracy_mm(s) >= 0.01 for s in span)
     flag = FLAG_F32 if use_f32 else FLAG_Q16
 
     magic = MAGIC4 if (instances or states) else (MAGIC3 if groups else (MAGIC2 if colors else MAGIC))

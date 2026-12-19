@@ -72,8 +72,8 @@ bd = C.decode(bblob)
 berr = max(max(abs(bd["verts"][i][a] - big[i][a]) for a in range(3)) for i in range(120))
 check("7. крупный габарит — флаг F32 и точность < 0.01", bd["flag"] == C.FLAG_F32 and berr < 0.01,
       "error=%.7f" % berr)
-check("8. порог точности honesty", C.accuracy_mm(1310) < 0.01 and C.accuracy_mm(1400) >= 0.01,
-      "1310→%.6f / 1400→%.6f" % (C.accuracy_mm(1310), C.accuracy_mm(1400)))
+check("8. порог точности honesty (span в метрах, как в mesh)", C.accuracy_mm(1.310) < 0.01 and C.accuracy_mm(1.400) >= 0.01,
+      "1.310 м→%.6f / 1.400 м→%.6f" % (C.accuracy_mm(1.310), C.accuracy_mm(1.400)))
 
 # ── 4) повреждённый вход ─────────────────────────────────────────────────────
 try:
