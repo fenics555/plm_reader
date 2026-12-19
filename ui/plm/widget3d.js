@@ -42,6 +42,20 @@
             m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
   }
   var ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function qFromM3(m) { // m — стандартный (row-major) поворот, тот же что даёт qRot
+    var T = m[0] + m[4] + m[8];
+    if (T > 0) { var s = Math.sqrt(1 + T) * 2; return [(m[7] - m[5]) / s, (m[2] - m[6]) / s, (m[3] - m[1]) / s, s / 4]; }
+    if (m[0] > m[4] && m[0] > m[8]) { var s1 = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2; return [s1 / 4, (m[1] + m[3]) / s1, (m[2] + m[6]) / s1, (m[5] - m[7]) / s1]; }
+    if (m[4] > m[8]) { var s2 = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2; return [(m[1] + m[3]) / s2, s2 / 4, (m[5] + m[7]) / s2, (m[2] - m[6]) / s2]; }
+    var s3 = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2; return [(m[2] + m[6]) / s3, (m[5] + m[7]) / s3, s3 / 4, (m[3] - m[1]) / s3];
+  }
+  function qLookAt(f, up) {
+    var L = Math.hypot(f[0], f[1], f[2]); f = [f[0] / L, f[1] / L, f[2] / L];
+    var r = cross3(f, up), rl = Math.hypot(r[0], r[1], r[2]); r = [r[0] / rl, r[1] / rl, r[2] / rl];
+    var u = cross3(r, f), n = cross3(r, u);
+    return qFromM3([r[0], r[1], r[2], u[0], u[1], u[2], n[0], n[1], n[2]]);
+  }
 
   // ── декодер S3D1..S3D4 (эквивалент mesh_codec.decode): varint + zlib(DEF) async ──
   function varlen(u8, i) {
@@ -142,7 +156,7 @@
     var W = 0, H = 0;
     function fit() {
       var rect = canvas.getBoundingClientRect();
-      var w = Math.round(rect.width), h = Math.round(rect.height);
+      var w = Math.round(rect.width * (window.devicePixelRatio || 1)), h = Math.round(rect.height * (window.devicePixelRatio || 1));
       if (w < 2 || h < 2) return false;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       W = w; H = h;
@@ -153,7 +167,10 @@
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
     var zoom = 1, off = [0, 0, 0], wire = !!opts.wire;
     var extF = 1, ccT = [0, 0, 0];
-    var q0 = qMul(qAxis(1, 0, 0, -0.5), qAxis(0, 1, 0, 0.6)); // вид = прежний rx=-0.5, ry=0.6
+  var ET_AZ = 46, ET_EL = -54;   // стартовый ракурс по эталону: вертикаль экрана = -Y (втулка в эталоне сверху)
+  var q0 = qLookAt([Math.cos(ET_EL * Math.PI / 180) * Math.cos(ET_AZ * Math.PI / 180),
+                    Math.cos(ET_EL * Math.PI / 180) * Math.sin(ET_AZ * Math.PI / 180),
+                    Math.sin(ET_EL * Math.PI / 180)], [0, -1, 0]);
     var q = q0.slice();
     var VIEW_Q = {
       iso: qAxis(-1, 1, 0, 2.18563),           // Изометрия: направление (1,1,1) → -Z
@@ -242,13 +259,8 @@
       var ents = {};
       if (states[stateIdx]) states[stateIdx].entries.forEach(function (e) { ents[e.inst] = e.tf; });
       cache = insts.map(function (inst, idx) {
-        var dtf = ents[idx] ? ents[idx] : [0, 0, 0, 0, 0, 1, 0];
-        var b = tfPart(inst.tf, inst.tf[6]);
-        var d = tfPart(dtf, dtf[6] * t);
-        var M = mulM3(b.R, mulM3(d.R, invM3(b.R)));
-        var sp = mulM(M, [-b.p[0], -b.p[1], -b.p[2]]);
-        var rp = mulM(b.R, d.p);
-        return { M: M, tr: [sp[0] + rp[0] + b.p[0], sp[1] + rp[1] + b.p[1], sp[2] + rp[2] + b.p[2]] };
+        var d = tfPart(ents[idx] || [0, 0, 0, 0, 0, 1, 0], (ents[idx] ? ents[idx][6] : 0) * t);
+        return { M: d.R, tr: [d.p[0] * t, d.p[1] * t, d.p[2] * t] };   // вершины мировые: дельта без b.R и b.p, перевод по t
       });
       return nvBase.map(function (v, i) {
         var ii = vInst[i];
@@ -476,7 +488,7 @@
     var W = 0, H = 0;
     function fit() {
       var rect = canvas.getBoundingClientRect();
-      var w = Math.round(rect.width), h = Math.round(rect.height);
+      var w = Math.round(rect.width * (window.devicePixelRatio || 1)), h = Math.round(rect.height * (window.devicePixelRatio || 1));
       if (w < 2 || h < 2) return false;
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       W = w; H = h;
@@ -485,8 +497,8 @@
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
-    var zoom = opts.zoom || 1, rx = opts.rx === undefined ? -0.5 : opts.rx,
-        ry = opts.ry === undefined ? 0.6 : opts.ry;
+      var zoom = opts.zoom || 1, rx = opts.rx === undefined ? Math.PI : opts.rx,
+        ry = opts.ry === undefined ? 15 * Math.PI / 180 : opts.ry;
     var colors = data.colors || [];
     function draw() {
       if (!fit()) {

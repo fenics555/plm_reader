@@ -1,8 +1,8 @@
 {
- "version": "V255",
- "version_num": 255,
- "date": "18.12.2026",
- "notes": "canvas fit via getBoundingClientRect + ResizeObserver in 3 viewers",
+ "version": "V257",
+ "version_num": 257,
+ "date": "19.12.2026",
+ "notes": "V257: aspect fit by live render (az=46 el=-54 up=-Y), const r -> let r in viewer html, widget3d 2D fallback rx=PI, STATE.md",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "2acbfbfb586240d230d891f72c4ce58b81742bc54df0ac87a1763849fd445b8c",
-  "plm_reader.py": "117e5ff996b2aa4934e9d7d39251402f72a367ed6b034ddd6dd038bb85a1b362",
+  "plm_reader.py": "6487534f02f9990d39ce41c4bd6279ce29f0571bc496355ba35edd8357543a4d",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "2730260c8da7c89de2248075b918e7f7798b4037f00702dc810bcad2a18c47bf",
   "plm_web_api.py": "747fbf3d04a8c7e0a138fa6788cc94f48a4eec51215085f2b9b0e2325f0f9368",
-  "tool.json": "f6d7a9483f3114be56a94c415e2a25707081e6002b888699bc99be19ee8fbd77",
+  "tool.json": "1165d07211560767dc7d65c489b2379313e84fbeb7f675a92d0825b70a968e86",
   "smoke_plm_reader.py": "42d45b622deb69a296c8fc2ef9cd4869491f3393b00a964450113df3af7d39d1",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "45fbe769715071a8e51231ef8c44cb76f318406c19686efbe8bb4971924923ef",
   "mesh_builder.py": "74e6ba91cce2ea3ea83f6b8494078734e5d5a58241970c95007fcb1ff9edd8b9",
-  "ui/plm/widget3d.js": "4ed9a5ba6a2d8049a49c4dd03b6340f396b782c0310bf8d064bc30ede6622e64",
+  "ui/plm/widget3d.js": "2cd002e5ee1e828cb0003c639df83bcf047b1c6ca5a1955b97281e96d4c6a43d",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "384771763d78d3fd79155e0e786e38c2e6ab5a18a4080b15aac828c131f6aef6",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "6cd261c6ff6797e679058ef73b78c7edeab88af50d757c4a484572dcc752a5e1",
+  "STATE.md": "dc186d932c22af7e0ab331f4efccca80938ac9997767be6ca79b6cdd3da7a5c6",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
