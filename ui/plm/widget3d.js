@@ -165,7 +165,7 @@
     var mins = data.bbox.min, maxs = data.bbox.max;
     var c = [(mins[0] + maxs[0]) / 2, (mins[1] + maxs[1]) / 2, (mins[2] + maxs[2]) / 2];
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
-    var zoom = 1, off = [0, 0, 0], wire = !!opts.wire;
+    var zoom = 1, off = [0, 0, 0], wire = !!opts.wire, mode = opts.mode || (wire ? 'wire' : 'fill');
     var extF = 1, ccT = [0, 0, 0];
   var ET_AZ = 90, ET_EL = 30;   // стартовый ракурс по эталону: экранная вертикаль = -Z (ось втулки/вала), горизонталь = X (разъём вилки)
   var q0 = qLookAt([Math.cos(ET_EL * Math.PI / 180) * Math.cos(ET_AZ * Math.PI / 180),
@@ -349,6 +349,20 @@
       });
       var facePts = wire ? nF * 6 : nF * 3;
       var total = facePts + linePts;
+      if (mode === 'pts') {
+        var pb = new Float32Array(nv.length * 6);
+        var o2 = 0;
+        for (var pp = 0; pp < nv.length; pp++) {
+          pb[o2++] = nv[pp][0]; pb[o2++] = nv[pp][1]; pb[o2++] = nv[pp][2];
+          pb[o2++] = 0.11; pb[o2++] = 0.37; pb[o2++] = 0.65;
+        }
+        gl.bufferData(gl.ARRAY_BUFFER, pb, gl.DYNAMIC_DRAW);
+        gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0);
+        gl.vertexAttribPointer(aC, 3, gl.FLOAT, false, 24, 12);
+        gl.uniform1f(uBias, 0);
+        gl.drawArrays(gl.POINTS, 0, nv.length);
+        return;
+      }
       if (!total) return;
 
       var buf = new Float32Array(total * 6);               // pos3 + col3 на точку
@@ -464,6 +478,22 @@
       });
       parent.appendChild(ui); parent.appendChild(vrow);
     }
+    if (typeof document !== 'undefined' && canvas.parentNode) {
+      var mrow = document.createElement('div');
+      ['fill', 'wire', 'pts'].forEach(function (m) {
+        var b2 = document.createElement('button');
+        b2.type = 'button';
+        b2.textContent = { fill: 'Заливка', wire: 'Сетка', pts: 'Точки' }[m];
+        if (mode === m) b2.classList.add('on');
+        b2.onclick = function () {
+          mode = m; wire = m === 'wire';
+          mrow.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b2); });
+          draw();
+        };
+        mrow.appendChild(b2);
+      });
+      canvas.parentNode.appendChild(mrow);
+    }
 
     if (typeof ResizeObserver !== 'undefined' && canvas.parentNode) {
       new ResizeObserver(function () { draw(); }).observe(canvas.parentNode);
@@ -472,6 +502,7 @@
     return {
       redraw: draw,
       setWire: function (v) { wire = v; draw(); },
+      setMode: function (m) { mode = m; wire = m === 'wire'; draw(); },
       setView: setView,
       setExplode: function (nameOrIdx, percent) {
         if (typeof nameOrIdx === 'number') stateIdx = nameOrIdx;
