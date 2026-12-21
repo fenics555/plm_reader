@@ -306,8 +306,10 @@
       } else { extF = 1; ccT = [0, 0, 0]; }
       gl.uniform1f(uZoom, zoom); gl.uniform1f(uSc, 0.42 * extF);
       var aspect = W / H, Rq = qMat(q);
-      // aspect применяется в экранных координатах после поворота: масштаб по столбцам column-major
-      gl.uniformMatrix3fv(uRotM, false, new Float32Array([Rq[0] / aspect, Rq[3] / aspect, Rq[6] / aspect, Rq[1], Rq[4], Rq[7], Rq[2], Rq[5], Rq[8]]));
+      // aspect делит только экранную строку матрицы (позиции 0,3,6 column-major = строка gl_Position.x),
+      // не столбец модельной оси X: иначе при повороте модель растягивается («резинка»).
+      var sxM = 1 / aspect, syM = 1, szM = 1;
+      gl.uniformMatrix3fv(uRotM, false, new Float32Array([Rq[0] * sxM, Rq[1] * syM, Rq[2] * szM, Rq[3] * sxM, Rq[4] * syM, Rq[5] * szM, Rq[6] * sxM, Rq[7] * syM, Rq[8] * szM]));
       gl.uniform3f(uOff, off[0], off[1], off[2]);
 
       var faces = data.faces || [], lines = data.lines || [], groups = data.groups || [];

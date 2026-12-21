@@ -1,8 +1,8 @@
 {
- "version": "V262",
- "version_num": 262,
+ "version": "V263",
+ "version_num": 263,
  "date": "21.12.2026",
- "notes": "V262: STATE acceptance - Z node updated to V262 (applied 5, backup 20261221_131024), listener restarted, status V262",
+ "notes": "V263: aspect applies to screen row (positions 0,4,8 for mat4, 0,3,6 for mat3), not model X column - fixed in 3 viewers; test tests/test_aspect_rows_v263.py",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "2acbfbfb586240d230d891f72c4ce58b81742bc54df0ac87a1763849fd445b8c",
-  "plm_reader.py": "5727d9c21e3d772a4c5415db9c67dee23b665ad376218112e8c02941b4dd0378",
+  "plm_reader.py": "4328cfccb5ed0da14161f89aa41d2ed76d868573a65a119865cc7edce1a23ded",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "66e5a00b01787d359eed8680d5bad40a0d8dc23f2a856696104b55fcac97c868",
   "plm_web_api.py": "747fbf3d04a8c7e0a138fa6788cc94f48a4eec51215085f2b9b0e2325f0f9368",
-  "tool.json": "dab522364e4cbc1ba8b8fc5ff9640f594a3ae3e0073b5f7e16f9005e0c880aa2",
+  "tool.json": "a350717f09d22c552e283534296b0aaa043c8e5133d97e0f48f10e7fecf5d795",
   "smoke_plm_reader.py": "42d45b622deb69a296c8fc2ef9cd4869491f3393b00a964450113df3af7d39d1",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "39f585ddb039abba9687fecd9e8fec5abd0cd706d401c1611b964556fe89e08c",
   "mesh_builder.py": "a309701f890ddbdec815e0f3c92d4d35cd61f2e2346ef8fa7267ed5b90cc1917",
-  "ui/plm/widget3d.js": "6473401c54e20c9f6533db5b7bffdd68d1404d4a03875538f2d885e13bf73e41",
+  "ui/plm/widget3d.js": "a883c5f5c5a4e8679eb518d0ab6b42fddbff7bd1caf6af9cdc13a596719fe8a6",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "7a675c077bcf26afbe0be4571e8e82efeca9bab4829718e1ddf07554573c5cd7",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "083247ae05fd23a9a2428342a68a593ec79ea8350062d412597aee5e855f70b4",
+  "STATE.md": "eacfb097558d7b4b36a953aa01246935f749662917241e8eb7a65a41b1ecd165",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
