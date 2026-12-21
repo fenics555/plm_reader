@@ -2,7 +2,7 @@
  "version": "V262",
  "version_num": 262,
  "date": "21.12.2026",
- "notes": "V262: tf7_delta = affine (T_d = O_state - R_d*O_base), player pivot term, start camera conj(qLookAt) so world Z is vertical; test tests/test_tf7_affine_v262.py",
+ "notes": "V262: STATE acceptance - Z node updated to V262 (applied 5, backup 20261221_131024), listener restarted, status V262",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "39f585ddb039abba9687fecd9e8fec5abd0cd706d401c1611b964556fe89e08c",
   "mesh_builder.py": "a309701f890ddbdec815e0f3c92d4d35cd61f2e2346ef8fa7267ed5b90cc1917",
-  "ui/plm/widget3d.js": "f9e5612090b3c87b1894cd025cb5451fae9727063260dea4d8edc67267202b6f",
+  "ui/plm/widget3d.js": "6473401c54e20c9f6533db5b7bffdd68d1404d4a03875538f2d885e13bf73e41",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "7a675c077bcf26afbe0be4571e8e82efeca9bab4829718e1ddf07554573c5cd7",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "086f371b5bd0942ee976e43ce16870903bbf871647b453d0fbdcfe68c79188f4",
+  "STATE.md": "083247ae05fd23a9a2428342a68a593ec79ea8350062d412597aee5e855f70b4",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
