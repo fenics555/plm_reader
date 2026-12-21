@@ -297,7 +297,11 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
     """V259: порт держит ОДИН процесс. На Windows `SO_REUSEADDR` допускал ВТОРОЙ
     `Listen` на 8767 (локальная нога и узел `Z:` слушали один порт — крах-скилл
     crash/SKILL_crash_plm_network_db_schema_v7.md); `SO_EXCLUSIVEADDRUSE` запрещает
-    повторный бинд, второй старт уходит с записью в журнал."""
+    повторный бинд, второй старт уходит с записью в журнал.
+    V259 фикс (Py3.14): после exclusive `setsockopt(SO_REUSEADDR)` даёт WSAEINVAL
+    (10022) — поэтому `allow_reuse_address = False`: гейт держит только exclusive."""
+    allow_reuse_address = False
+
     def server_bind(self):
         try:
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -311,8 +315,10 @@ def serve(port=None, open_browser=True):
     try:
         srv = ExclusiveHTTPServer(("127.0.0.1", port), Handler)
     except OSError as e:
-        _log_http("serve", ok=False, detail="порт %d занят другим процессом: %s" % (port, e))
-        print("plm_http: порт %d уже занят другим процессом — второй сервер не поднимаем" % port)
+        busy = getattr(e, "winerror", 0) == 10048
+        why = "порт занят другим процессом" if busy else "бинад порта не удался"
+        _log_http("serve", ok=False, detail="%s: %s" % (why, e))
+        print("plm_http: %s (%s) — второй сервер не поднимаем" % (why, port))
         return
     url = "http://127.0.0.1:%d/plm/" % port
     print("plm_http: /plm/ на %s (база: %s)" % (url, _db_dir()))

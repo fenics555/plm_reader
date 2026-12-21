@@ -2,7 +2,7 @@
  "version": "V259",
  "version_num": 259,
  "date": "21.12.2026",
- "notes": "V259: scheduler gate + exclusive port bind + STATE.md refresh",
+ "notes": "V259 hotfix: Py3.14 ExclusiveHTTPServer - allow_reuse_address False (REUSEADDR after exclusive = WSAEINVAL 10022), message distinguishes 10048",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -36,7 +36,7 @@
   "AGENTS.md": "c9fc23869ee7d5ebe809b710e91d9dda0684d041b931d28b5dec3640ea936bbe",
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
-  "plm_http.py": "7ec409dff1c03f839292a2a556599704b2dcb5782e6390fe00329b2ae1dd2374",
+  "plm_http.py": "dfa4aa8ea1be37d8ccada60564b5336a33ed06e1bb12413e99f99e791b95b505",
   "plm_web_api.py": "747fbf3d04a8c7e0a138fa6788cc94f48a4eec51215085f2b9b0e2325f0f9368",
   "tool.json": "7ccc51dea09e5c78a954c89660c67fbed303543ead2173b343e72d3ab7d36fb9",
   "smoke_plm_reader.py": "42d45b622deb69a296c8fc2ef9cd4869491f3393b00a964450113df3af7d39d1",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "a990dadb986a977b779c3737066c00b532714e4fce527c04ae4b70fc61c3877d",
+  "STATE.md": "8a4d6a9933079bbca6fa200fb176050d9bc80d18c5d3c6f962719541fb68fe89",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
