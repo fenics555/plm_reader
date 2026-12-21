@@ -4,6 +4,8 @@
   var q = new URLSearchParams(location.search);          // V243: ?token= — автоподстановка токена
   if (q.get('token')) localStorage.setItem('agent_token', q.get('token'));
   var TK = localStorage.getItem('agent_token') || '';
+  var STANDALONE = location.port !== '8765';   // V261: свой сервер :8767 пускает напрямую
+  var pultLink = function () { return location.protocol + '//' + location.hostname + ':8765/'; };
   var $ = function (id) { return document.getElementById(id); };
   var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
 
@@ -32,6 +34,8 @@
     setTimeout(function () { el.classList.remove('show'); }, 2600);
   }
   function authneeded() {
+    var a = document.querySelector('#authmsg .btn');
+    if (a) a.href = STANDALONE ? pultLink() : '/';   // V261: пульт — правильный порт :8765
     $('authmsg').classList.remove('hidden');
   }
   function api(path, opts) {
@@ -1199,7 +1203,7 @@
       $('content').innerHTML = '<div class="embed-msg"><h3>' + esc(label) + ' — Токен не передан</h3>' +
         '<p>Токен этого окна PLM берётся из <code>?token=</code> или localStorage. Здесь его нет: ' +
         'войдите в пульт Агента и откройте PLM из него — пульт передаёт токен через <code>?token=</code>.</p>' +
-        '<a class="btn" href="/">Перейти ко входу (пульт)</a></div>';
+        '<a class="btn" href="' + pultLink() + '">Перейти ко входу (пульт)</a></div>';
       return;
     }
     var page = m === 'river' ? '/ui/river.html' : '/ui/flower.html';
@@ -1479,7 +1483,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    if (!TK) { authneeded(); return; }
+    if (!TK && !STANDALONE) { authneeded(); return; }   // V261: свой сервер :8767 — вход напрямую
     document.querySelectorAll('.mode').forEach(function (b) {
       b.onclick = function () { setMode(b.dataset.mode); };
     });

@@ -3,6 +3,7 @@
   'use strict';
   var TK = localStorage.getItem('agent_token') || '';
   var STANDALONE = location.port !== '8765';
+  var pultLink = function () { return location.protocol + '//' + location.hostname + ':8765/'; };
   var $ = function (id) { return document.getElementById(id); };
   var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
 
@@ -16,6 +17,8 @@
     setTimeout(function () { el.classList.remove('show'); }, 2600);
   }
   function authneeded() {
+    var a = document.querySelector('#authmsg .btn');
+    if (a) a.href = STANDALONE ? pultLink() : '/';   // V261: пульт — правильный порт :8765
     $('authmsg').classList.remove('hidden');
   }
   function api(path, opts) {
