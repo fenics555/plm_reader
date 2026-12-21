@@ -7,6 +7,7 @@
 """
 import json
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -292,9 +293,27 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    """V259: порт держит ОДИН процесс. На Windows `SO_REUSEADDR` допускал ВТОРОЙ
+    `Listen` на 8767 (локальная нога и узел `Z:` слушали один порт — крах-скилл
+    crash/SKILL_crash_plm_network_db_schema_v7.md); `SO_EXCLUSIVEADDRUSE` запрещает
+    повторный бинд, второй старт уходит с записью в журнал."""
+    def server_bind(self):
+        try:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        except OSError:
+            pass
+        super().server_bind()
+
+
 def serve(port=None, open_browser=True):
     port = int(port or os.environ.get("PLM_PREVIEW_PORT", DEFAULT_PORT))
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    try:
+        srv = ExclusiveHTTPServer(("127.0.0.1", port), Handler)
+    except OSError as e:
+        _log_http("serve", ok=False, detail="порт %d занят другим процессом: %s" % (port, e))
+        print("plm_http: порт %d уже занят другим процессом — второй сервер не поднимаем" % port)
+        return
     url = "http://127.0.0.1:%d/plm/" % port
     print("plm_http: /plm/ на %s (база: %s)" % (url, _db_dir()))
     try:

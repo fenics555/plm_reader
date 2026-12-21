@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""plm_scheduler.py — суточное расписание PLM-действий (локальная БД, без Z:/UNC).
+"""plm_scheduler.py — суточное расписание PLM-действий. V259: Z:-корни и запись в сетевую
+базу узла — только по явному гейту `allow_network_db` (settings) / `PLM_ALLOW_NETWORK_DB=1`
+(дом флага — engine); без гейта — локальная база, как раньше.
 
 Хранение: data/plm_schedule.json. Тикер Агента/витрины plm_http запускает задания в HH:MM
 один раз в сутки (V239: проверка раз в минуту; защита от повтора в те же сутки, отказ в
@@ -144,20 +146,36 @@ def _run_task_impl(task):
         sys.path.insert(0, str(AGENT))   # мягкий мост к дому Агента (settings, plm_nav_api)
     try:
         if task == "scan":
-            import plm_nav_api as nav
+            st = None
+            try:
+                st = _plm_mod("plm_settings").load_settings_file() or {}
+            except Exception:
+                pass
+            allow_net = os.environ.get("PLM_ALLOW_NETWORK_DB") == "1" or bool((st or {}).get("allow_network_db"))
+            if allow_net and os.environ.get("PLM_ALLOW_NETWORK_DB") != "1":
+                os.environ["PLM_ALLOW_NETWORK_DB"] = "1"   # дом флага — engine.network_blocked; выставить ДО записи
             roots = []
             try:
                 import settings
                 roots = [r for r in (settings.get("scan_roots") or []) if str(r).upper().startswith("D:")]
             except Exception:
                 pass
+            if allow_net:
+                try:
+                    roots += [r for r in (_plm_mod("plm_settings").scan_roots_of(st) or [])
+                              if str(r).upper().startswith("Z:")]
+                except Exception:
+                    pass
             if not roots:
                 roots = [r"D:\AI\PROBA\models"]
+            try:
+                import plm_nav_api as nav
+            except Exception:
+                nav = _plm_mod("plm_web_api")   # узел без дома Агента: тот же контракт скана по дому
             r = nav.scan_start(roots, full=(profile().get("mode") == "full"), max_mb=64)
             return str(r.get("msg") or r.get("error") or r)
         if task in ("build_links", "graph_build", "auto_maintain", "doctor"):
             import subprocess
-            import sys
             script = {"build_links": "plm_build_links.py", "graph_build": "plm_graph_build.py",
                       "auto_maintain": "plm_database.py", "doctor": "plm_database.py"}[task]
             args = [sys.executable, "-X", "utf8", str(PLM / script)]
@@ -176,7 +194,6 @@ def _run_task_impl(task):
             return str(r.get("msg") or r.get("error") or r)
         if task in ("analog_index", "fts"):
             import subprocess
-            import sys
             script = "analog_index_worker.py" if task == "analog_index" else "geo_similarity_worker.py"
             args = [sys.executable, "-X", "utf8", str(PLM / script)]
             args += (["run", "--db", str(DB)] if task == "analog_index" else ["--run", "--db", str(DB)])
