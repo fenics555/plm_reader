@@ -1,8 +1,8 @@
 {
  "version": "V258",
  "version_num": 258,
- "date": "20.12.2026",
- "notes": "V258 pts-mode: gl.POINTS only in three viewers, STATE.md updated",
+ "date": "21.12.2026",
+ "notes": "widget3d: gl_PointSize=3.5 for pts mode, live explode slider (auto exploded on input, 0% start)",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "39f585ddb039abba9687fecd9e8fec5abd0cd706d401c1611b964556fe89e08c",
   "mesh_builder.py": "74e6ba91cce2ea3ea83f6b8494078734e5d5a58241970c95007fcb1ff9edd8b9",
-  "ui/plm/widget3d.js": "900f80faaebbd44cdebb5c6f684983dd546bd9dfb48d7836123be8ee86470b42",
+  "ui/plm/widget3d.js": "43ea8f4da364bd32b79640266fdbbdbf458da86cc596e974d1228aeea9c4af8f",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "384771763d78d3fd79155e0e786e38c2e6ab5a18a4080b15aac828c131f6aef6",

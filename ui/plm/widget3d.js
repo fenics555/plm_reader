@@ -183,7 +183,7 @@
     var vs = 'attribute vec3 p; attribute vec3 col;' +
       'varying vec3 vcol; uniform float zoom, sc, bias; uniform mat3 rotM; uniform vec3 off;' +
       'void main(){ vec3 r=rotM*p; vec3 t=r+off;' +
-      'gl_Position=vec4(t.x*zoom*sc, t.y*zoom*sc, t.z*zoom*sc-bias,1.0); vcol=col; }';
+      'gl_Position=vec4(t.x*zoom*sc, t.y*zoom*sc, t.z*zoom*sc-bias,1.0); vcol=col; gl_PointSize=3.5; }';
     var fs = 'precision mediump float; varying vec3 vcol; void main(){ gl_FragColor=vec4(vcol,1.0); }';
     function sh(t, src) {
       var s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s;
@@ -447,7 +447,7 @@
       var parent = canvas.parentNode, ui = document.createElement('div');
       var btn = document.createElement('button');
       btn.textContent = 'Разнести';
-      btn.onclick = function () { exploded = !exploded; draw(); };
+      btn.onclick = function () { exploded = !exploded; pct = exploded ? 1 : 0; rng.value = String(pct * 100); syncUi(); draw(); };
       ui.appendChild(btn);
       if (states.length > 1) {
         var sel = document.createElement('select');
@@ -461,12 +461,13 @@
       }
       var rng = document.createElement('input');
       rng.type = 'range'; rng.min = 0; rng.max = 100; rng.value = 0;
-      rng.oninput = function () { pct = Number(rng.value) / 100; draw(); };
+      rng.oninput = function () { pct = Number(rng.value) / 100; exploded = pct > 0; syncUi(); draw(); };
       ui.appendChild(rng);
       syncUi = function () {
         var st = states[stateIdx], empty = !st || !st.entries.length;
         rng.disabled = empty;
         rng.title = empty ? 'НЕТ ДАННЫХ по смещениям (CREOSON/pfc — identities)' : '';
+        btn.classList.toggle('on', exploded);
       };
       syncUi();
       var vrow = document.createElement('div');
