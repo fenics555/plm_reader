@@ -672,12 +672,20 @@ def _tf7_matrix(m12, scale=1.0):
 
 
 def _tf7_delta(base, state):
-    """Дельта tf7: перевод state-base + относительная матрица (R_state·R_base^T)."""
+    """Дельта мирового преобразования в семантике viewers: v' = R_d·v + T_d.
+
+    R_d = R_state·R_baseᵀ (по той же матрице), T_d = O_state − R_d·O_base.
+    Раньше T_d считался как O_state − O_base, что верно только при R_d = I:
+    при повороте терялся член R_d·O_base и деталь уезжала вбок от своей оси.
+    С этим переводом при t = 1 вершина попадает ровно в мировую позицию состояния
+    (M_exp·inv(M_base)), без накопления погрешности дельт.
+    """
     rs = _rot3([float(x) for x in state[3:7]])
     rb = _rot3([float(x) for x in base[3:7]])
     rbt = (rb[0], rb[3], rb[6], rb[1], rb[4], rb[7], rb[2], rb[5], rb[8])
-    tr = [float(state[i]) - float(base[i]) for i in range(3)]
     m = _mul3(rs, rbt)
+    ob = [float(x) for x in base[:3]]
+    tr = [float(state[i]) - sum(m[i * 3 + k] * ob[k] for k in range(3)) for i in range(3)]
     c = max(-1.0, min(1.0, (m[0] + m[4] + m[8] - 1.0) / 2.0))
     ang = math.acos(c)
     if ang < 1e-12:
@@ -722,9 +730,10 @@ def _vrml_tf7(body):
     seg = seg_m.group(1)
     tr = re.search(r"\btranslation\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)", seg)
     rot = re.search(r"\brotation\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)\s+([-0-9.eE+]+)", seg)
-    if not tr or not rot:
+    if not tr:
         return None
-    return [float(x) for x in tr.groups()] + [float(x) for x in rot.groups()]
+    ax = [float(x) for x in rot.groups()] if rot else [0.0, 0.0, 1.0, 0.0]
+    return [float(x) for x in tr.groups()] + ax
 
 
 def member_blocks(main_text):
@@ -768,7 +777,10 @@ def build_from_live(vrml_dir, dump_text, mm_scale=1.0 / 1000.0):
     parent = os.path.dirname(vrml_dir.rstrip(os.sep))
     instances = []
     for mid, url, _defname, tf7 in blocks:
-        base_tf = tf7 if tf7 else _jlink_tf7(base.get(mid), mm_scale)
+        # tf инстанса = ровно тот VRML-Transform, которым geometry была запечена (тот же кадр);
+        # J-Link-origin — это кад component-фичи, он НЕ совпадает с VRML-кадром по ориентации,
+        # поэтому подмешивать его к запеченной геометрии нельзя.
+        base_tf = tf7 if tf7 else [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
         instances.append({"name": url, "tf": base_tf, "member_id": int(mid)})
     counts = {}
     face_inst = []
@@ -799,15 +811,13 @@ def build_from_live(vrml_dir, dump_text, mm_scale=1.0 / 1000.0):
                     state_tf[int(mid)] = tf7
         entries = []
         for i, (mid, url, _d, base_tf7) in enumerate(blocks):
-            mid_i = int(mid)
-            base_tf = base_tf7 if base_tf7 else _jlink_tf7(base.get(mid), mm_scale)
-            st_tf = state_tf.get(mid_i)
+            if not base_tf7:
+                continue            # геометрия запечена по VRML-родителю — своей дельты у блока нет
+            st_tf = state_tf.get(int(mid))
             if st_tf is None:
-                st_tf = _jlink_tf7(d.get(mid), mm_scale)
-            if not base_tf or not st_tf:
-                continue
-            delta = _tf7_delta(base_tf, st_tf)
-            if any(abs(x) > 1e-9 for x in delta[:3]) or abs(delta[6]) > 1e-9:
+                continue            # НЕТ ДАННЫХ: состояние для этого блока не выдумывается
+            delta = _tf7_delta(base_tf7, st_tf)
+            if any(abs(x) > 1e-7 for x in delta[:3]) or abs(delta[6]) > 1e-7:
                 entries.append({"inst": i, "tf": delta})
         states.append({"name": stname, "entries": entries, "via": via})
     mesh["source"] = "creo_vrml"

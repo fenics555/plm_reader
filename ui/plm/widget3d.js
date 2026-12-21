@@ -167,16 +167,21 @@
     var span = Math.max(1e-6, maxs[0] - mins[0], maxs[1] - mins[1], maxs[2] - mins[2]);
     var zoom = 1, off = [0, 0, 0], wire = !!opts.wire, mode = opts.mode || (wire ? 'wire' : 'fill');
     var extF = 1, ccT = [0, 0, 0];
-  var ET_AZ = 90, ET_EL = 30;   // стартовый ракурс по эталону: экранная вертикаль = -Z (ось втулки/вала), горизонталь = X (разъём вилки)
-  var q0 = qLookAt([Math.cos(ET_EL * Math.PI / 180) * Math.cos(ET_AZ * Math.PI / 180),
-                    Math.cos(ET_EL * Math.PI / 180) * Math.sin(ET_AZ * Math.PI / 180),
-                     Math.sin(ET_EL * Math.PI / 180)], [0, 0, -1]);
+  // Стартовый ракурс: ось Z (главный цилиндр) — вертикально вверх, классический изометрический
+  // наклон на зрителя (как заводской рендер 23-1017GRI). qLookAt(f, up): f — направление взгляда
+  // камеры, up — мировое направление, которое должно выглядеть вертикально на экране.
+  var ET_F = [-0.5773503, -0.5773503, -0.5773503];      // камера с (+1,+1,+1), смотрит вниз
+  var ET_UP = [0, 0, 1];
+  // qFromM3 трактует базис камеры как row-major, а qMat/GL применяет его транспонированным:
+  // без сопряжения ракурс зеркальный (ось Z уходит в 45° вместо вертикали).
+  function qConj(q) { return [-q[0], -q[1], -q[2], q[3]]; }
+  var q0 = qConj(qLookAt(ET_F, ET_UP));
     var q = q0.slice();
     var VIEW_Q = {
-      iso: qAxis(-1, 1, 0, 2.18563),           // Изометрия: направление (1,1,1) → -Z
-      front: qAxis(1, 0, 0, -Math.PI / 2),     // Спереди (камера со стороны +Y)
-      top: qAxis(1, 0, 0, Math.PI),            // Сверху (камера со стороны +Z)
-      right: qAxis(0, 1, 0, Math.PI / 2)       // Справа (камера со стороны +X)
+      iso: q0.slice(),                            // Изометрия: тот же эталонный ракурс
+      front: qConj(qLookAt([0, -1, 0], ET_UP)),   // Спереди (камера со стороны +Y)
+      top: qConj(qLookAt([0, 0, -1], [0, -1, 0])), // Сверху (камера со стороны +Z)
+      right: qConj(qLookAt([-1, 0, 0], ET_UP))    // Справа (камера со стороны +X)
     };
     var target = null, raf = null;
 
@@ -230,11 +235,17 @@
         }
       }
     }
-    function tfPart(tf, ang) {
+    function tfPart(tf, t) {
       var L = Math.sqrt(tf[3] * tf[3] + tf[4] * tf[4] + tf[5] * tf[5]);
+      var R = L && t ? qMat(qAxis(tf[3], tf[4], tf[5], tf[6] * t)) : ID3;
+      // tf — полное аффинное преобразование мировой вершины: v' = R(t)·v + t·p.
+      // Вершины нормализованы вокруг центра bbox, поэтому перевод должен включать
+      // плечо R(t)·c − c, иначе поворот крутит деталь вокруг центра сцены и она
+      // уезжает вбок от своей оси.
+      var piv = mulM(R, c);
       return {
-        R: L && ang ? qMat(qAxis(tf[3], tf[4], tf[5], ang)) : ID3,
-        p: [tf[0] / span, tf[1] / span, tf[2] / span]
+        R: R,
+        p: [(tf[0] * t + piv[0] - c[0]) / span, (tf[1] * t + piv[1] - c[1]) / span, (tf[2] * t + piv[2] - c[2]) / span]
       };
     }
     function mulM3(a, b) { // mat3 column-major (семантика mulM)
@@ -259,8 +270,8 @@
       var ents = {};
       if (states[stateIdx]) states[stateIdx].entries.forEach(function (e) { ents[e.inst] = e.tf; });
       cache = insts.map(function (inst, idx) {
-        var d = tfPart(ents[idx] || [0, 0, 0, 0, 0, 1, 0], (ents[idx] ? ents[idx][6] : 0) * t);
-        return { M: d.R, tr: [d.p[0] * t, d.p[1] * t, d.p[2] * t] };   // вершины мировые: дельта без b.R и b.p, перевод по t
+        var d = tfPart(ents[idx] || [0, 0, 0, 0, 0, 1, 0], t);
+        return { M: d.R, tr: d.p };   // вершины мировые: полное аффинное (плечо уже в d.p)
       });
       return nvBase.map(function (v, i) {
         var ii = vInst[i];
