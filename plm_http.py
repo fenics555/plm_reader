@@ -15,6 +15,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(HERE)  # корень tools\ (дом моста Агента)
@@ -310,17 +311,35 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def _live_instance(port):
+    """V260: жив ли на порту экземпляр PLM Reader (штатный `/status` отвечает 200)."""
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/plm/process/status" % port,
+                                    timeout=2) as r:
+            return r.status == 200
+    except Exception:                    # noqa: BLE001
+        return False
+
+
 def serve(port=None, open_browser=True):
     port = int(port or os.environ.get("PLM_PREVIEW_PORT", DEFAULT_PORT))
+    url = "http://127.0.0.1:%d/plm/" % port
     try:
         srv = ExclusiveHTTPServer(("127.0.0.1", port), Handler)
     except OSError as e:
-        busy = getattr(e, "winerror", 0) == 10048
-        why = "порт занят другим процессом" if busy else "бинад порта не удался"
+        busy = getattr(e, "winerror", 0) in (10048, 10013)   # V260: эксклюзив даёт и 10013
+        why = "порт занят живым экземпляром" if busy else "бинад порта не удался"
+        alive = busy or _live_instance(port)
         _log_http("serve", ok=False, detail="%s: %s" % (why, e))
-        print("plm_http: %s (%s) — второй сервер не поднимаем" % (why, port))
+        if open_browser and alive:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+            print("plm_http: %s (%s) — открыта вкладка живого экземпляра" % (why, port))
+        else:
+            print("plm_http: %s (%s) — второй сервер не поднимаем" % (why, port))
         return
-    url = "http://127.0.0.1:%d/plm/" % port
     print("plm_http: /plm/ на %s (база: %s)" % (url, _db_dir()))
     try:
         _scheduler().start_ticker()
