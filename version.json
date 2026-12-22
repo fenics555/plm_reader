@@ -1,8 +1,8 @@
 {
  "version": "V264",
  "version_num": 264,
- "date": "22.12.2026",
- "notes": "V264: пульт V5.4 API (download/send_job), KATALOG|КАТАЛОГ в widget3d.js, STATE — масс-сборка 246 s3d и деплой, creo_render (TIFF@600 -> PNG RGBA 940)",
+ "date": "23.12.2026",
+ "notes": "V265: J-Link S3D4 пересборка 245 ok, деплой 244, ревизии 150/253, регламенты и аудит в STATE",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "a185d60019c7aa2e39d3a35dfed0e51cf5ca69514b83db1cc8585802fe85f1c9",
+  "STATE.md": "a3f2cad18c4659ea7213cb1d7e226e997b69de793c480cd057dc227ce7e84691",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
