@@ -7,7 +7,7 @@
   var STANDALONE = location.port !== '8765';   // V261: свой сервер :8767 пускает напрямую
   var pultLink = function () { return location.protocol + '//' + location.hostname + ':8765/'; };
   var $ = function (id) { return document.getElementById(id); };
-  var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
+  var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {}, topsOff: 0 };
 
   // Единый дом цветов и штрихов: отсюда берут и легенда, и рёбра (фактические
   // имена каналов и статусов — из фильтра UI и _edge_rows API).
@@ -301,13 +301,19 @@
     };
   }
 
-  function loadTops() {
+  function loadTops(more) {
     crumb('Топ-сборки · локальная база PLM');
     var f = filters({ limit: 60 });
+    S.topsOff = more ? S.topsOff + f.limit : 0;
+    f.offset = S.topsOff;
     api('/api/plm/tops?' + qs(f)).then(function (d) {
-      S.roots = d.items || [];
-      showCards(d.items, 'Верхних сборок нет: локальная база пуста или фильтры слишком строгие');
-      setState('топов: <b>' + (d.total || 0) + '</b> · показано ' + (d.shown || 0));
+      if (more) S.roots = S.roots.concat(d.items || []); else S.roots = d.items || [];
+      showCards(S.roots, 'Верхних сборок нет: локальная база пуста или фильтры слишком строгие');
+      var total = d.total || 0;
+      var mb = total > S.roots.length ? ' <button class="mini" id="more-tops" title="Следующие 60 из ' + total + '">Показать ещё</button>' : '';
+      setState('топов: <b>' + total + '</b> · показано ' + S.roots.length + ' из ' + total + mb);
+      var b = $('more-tops');
+      if (b) b.onclick = function () { loadTops(true); };
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
