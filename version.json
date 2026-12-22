@@ -2,7 +2,7 @@
  "version": "V264",
  "version_num": 264,
  "date": "22.12.2026",
- "notes": "",
+ "notes": "V264: пульт V5.4 API (download/send_job), KATALOG|КАТАЛОГ в widget3d.js, STATE — масс-сборка 246 s3d и деплой, creo_render (TIFF@600 -> PNG RGBA 940)",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -52,7 +52,7 @@
   "ui/plm/plm.css": "297931c68e35e3c17d3dacfae32cc62324219b146e3703fcec7990da9b2a3951",
   "mesh_codec.py": "39f585ddb039abba9687fecd9e8fec5abd0cd706d401c1611b964556fe89e08c",
   "mesh_builder.py": "a309701f890ddbdec815e0f3c92d4d35cd61f2e2346ef8fa7267ed5b90cc1917",
-  "ui/plm/widget3d.js": "7d82f7fe36dc9f2ab682286b7a171e0784ff32dab8f1ec4bd44959d5de6748d1",
+  "ui/plm/widget3d.js": "971c468f8aa8e1deabc08c5331455ed4564e25b08a8f69a7d1fdbc01f8f1bae9",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
   "plm_scheduler.py": "7a675c077bcf26afbe0be4571e8e82efeca9bab4829718e1ddf07554573c5cd7",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "bbc4e5a1da1645adfdf7ea739f4998a3316a399b171d51607f1ef0b9c28b4b01",
+  "STATE.md": "a185d60019c7aa2e39d3a35dfed0e51cf5ca69514b83db1cc8585802fe85f1c9",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

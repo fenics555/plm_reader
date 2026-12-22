@@ -219,10 +219,14 @@
 
     // S3D4: вершина относится к инстансу по первой его грани (face_inst → inst, -1 = корень)
     var insts = data.instances || [], states = data.explode_states || [];
-    var stateIdx = 0, pct = 0, exploded = false, vInst = null, cache = null;
-    for (var si = 0; si < states.length; si++) {
-      if (String(states[si].name || '').toUpperCase() === 'KATALOG') { stateIdx = si; break; }
-    }
+  var stateIdx = 0, pct = 0, exploded = false, vInst = null, cache = null;
+  var pref = -1, base = -1;
+  for (var si = 0; si < states.length; si++) {
+    var snm = String(states[si].name || '').toUpperCase();
+    if (pref < 0 && /^(KATALOG|КАТАЛОГ)/.test(snm)) pref = si;
+    if (base < 0 && (snm === 'BASE' || snm.indexOf('ПО УМОЛЧАНИЮ') >= 0)) base = si;
+  }
+  stateIdx = pref >= 0 ? pref : (base >= 0 ? base : 0);
     if (insts.length) {
       var faces0 = data.faces || [], fInst0 = data.face_inst || [];
       vInst = new Array(data.verts.length).fill(-1);
