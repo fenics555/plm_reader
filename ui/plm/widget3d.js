@@ -221,7 +221,7 @@
     var insts = data.instances || [], states = data.explode_states || [];
     var stateIdx = 0, pct = 0, exploded = false, vInst = null, cache = null;
     for (var si = 0; si < states.length; si++) {
-      if (states[si].entries.length) { stateIdx = si; break; }
+      if (String(states[si].name || '').toUpperCase() === 'KATALOG') { stateIdx = si; break; }
     }
     if (insts.length) {
       var faces0 = data.faces || [], fInst0 = data.face_inst || [];
