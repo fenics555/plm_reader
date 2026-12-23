@@ -80,7 +80,6 @@ DEFAULT_SETTINGS = {
 
     "db_dir": "",           # рабочая папка БАЗЫ (пусто = рядом, db\); можно увести на другой диск
     "db_mirror": [],        # папки-ЗЕРКАЛА базы: после каждого скана копия уезжает и туда
-    "allow_network_db": False,  # V259: планировщику разрешены Z:-корни и запись в сетевую базу узла (гейт engine PLM_ALLOW_NETWORK_DB)
     # 07.10.2026: ПАПКИ шаблонов Creo — их модели служебные (не в связях).
     # 🔴 28.10.2026 (решение владельца): ЗАМЕНЕНО настройкой `config_pro`. Причина: `config.pro`
     # УЖЕ содержит и папку шаблонов (`start_model_dir`), и файлы шаблонов (`template_*`),
@@ -216,7 +215,6 @@ SETTINGS_SPEC = [
     ("ПУТИ", "dump_raw_limit", "Лимит сырых дампов", "int", 0, 100),
     # V252: боевой узел для штатного обновления (plm_updater). Пусто = этот каталог.
     ("ПУТИ", "update_target", "Боевой узел обновления", "text", None, None),
-    ("ПУТИ", "allow_network_db", "Сетевая база", "bool", None, None),
     # --- группа: РАСПИСАНИЕ (V239, планировщик скана) ---
     ("РАСПИСАНИЕ", "schedule_enabled", "расписание скана: включено", "bool", None, None),
     ("РАСПИСАНИЕ", "schedule_time", "расписание скана: время (HH:MM)", "text", None, None),
@@ -535,6 +533,7 @@ def _settings_migrations():
         # v5 -> v6 (V266): политика корней снята, алиас `scan_roots` убран — единый ключ `folders`.
         # Мягкий шаг: `scan_roots` переносим в `folders` без потери значений, `allowed_roots` вычищаем.
         d.pop("allowed_roots", None)
+        d.pop("allow_network_db", None)   # P22 (P4): мёртвый ключ, потребителей нет (V266)
         legacy = d.pop("scan_roots", None)
         if isinstance(legacy, list):
             for p in legacy:

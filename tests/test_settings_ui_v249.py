@@ -254,7 +254,7 @@ if tk:
     check(all(e.get("effective_value") is not None for e in j2.get("entries", []) if e.get("type") == "special"),
           "V250: GET через витрину: effective_value у special-полей")
     check(j2.get("scan_roots_actual", {}).get("ok") and
-          any(e["key"] in ("folders", "scan_roots") and e.get("group") == "ПУТИ"
+          any(e["key"] == "folders" and e.get("group") == "ПУТИ"
               for e in j2.get("entries", [])),
           "V266: GET через витрину: фактические папки скана из базы (scan_roots_actual)",
           "rows=%s" % j2.get("scan_roots_actual", {}).get("rows"))

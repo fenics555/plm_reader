@@ -157,10 +157,11 @@ def _run_task_impl(task):
             try:
                 # V266: ровно то, что в `folders`; без гейтов и фильтров по буквам дисков.
                 roots = _plm_mod("plm_settings").scan_roots_of(st) or []
-            except Exception:
-                pass
+            except Exception as e:                    # noqa: BLE001
+                _LOG.emit("scheduler", "ERROR", "scan roots", 0, False, "scan_roots_of: %s" % e)
             if not roots:
                 roots = [r"D:\AI\PROBA\models"]
+                _LOG.emit("scheduler", "INFO", "scan roots", 0, True, "roots пусто — фолбэк на песочницу PROBA")
             try:
                 import plm_nav_api as nav
             except Exception:

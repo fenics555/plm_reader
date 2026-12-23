@@ -141,7 +141,8 @@
 
 > **Обновлено:** 17.12.2026 11:50 · **V251** — Река/Цветок в пульте 8765 + реестр настроек с фактическими путями
 > · на диске: `plm_settings.py` — группа «ПУТИ» (`scan_roots`→`folders`, `exclude`, `db_mirror`,
->   `template_folders`, `service_models`, `dump_raw_*`, `columns`, `param_*`), `KEY_ALIAS`,
+>   `template_folders`, `service_models`, `dump_raw_*`, `columns`, `param_*`), единый ключ `folders`
+>   (`KEY_ALIAS` снят в V266, `settings_version = 6`),
 >   `PATH_KEYS`, `scan_roots_of()`, `effective_value` для PATH-ключей;
 >   `plm_queries.scan_roots_stats()` — read-only счётчики по `snapshots.path`/`folders` с кэшем;
 >   `plm_web_api` GET `/api/plm/settings` отдаёт `scan_roots_actual`; UI `plm.js`/`plm.css` —

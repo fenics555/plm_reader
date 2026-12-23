@@ -12,14 +12,33 @@
 Каждая функция ЗДЕСЬ работает ТОЛЬКО с базой (`connect()`), файлы Creo не читает.
 В `engine.py` на месте каждой осталась КОРОТКАЯ обёртка-прокси — старые вызовы не сломаны.
 """
+import importlib.util
 import os
+import sys
 from collections import defaultdict
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ENGINE_FILE = os.path.join(HERE, "engine.py")
+_ENGINE_NAME = "plm_reader_engine"
 
 
 def _engine():
-    """Движок (сканер) — нужен только для `connect()`. Импорт ЛЕНИВЫЙ: разрывает цикл импортов."""
-    import engine as _e
-    return _e
+    """Движок (сканер) — нужен только для `connect()`. Импорт ЛЕНИВЫЙ: разрывает цикл импортов.
+
+    P22 (P2, 2026-12-23): по имени `engine` в живом процессе разрешается пакет дома Агента
+    (`tools\\agent\\engine\\__init__.py`, `__all__ = []`) — там нет `connect()`. Поэтому движок
+    берётся ПО ПУТИ дома plm_reader; если под именем `engine` уже наш наш же движок — берём его,
+    не создавая второго экземпляра."""
+    mod = sys.modules.get("engine")
+    if mod is not None and os.path.normcase(getattr(mod, "__file__", "") or "") == os.path.normcase(ENGINE_FILE):
+        return mod
+    mod = sys.modules.get(_ENGINE_NAME)
+    if mod is None:
+        spec = importlib.util.spec_from_file_location(_ENGINE_NAME, ENGINE_FILE)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[_ENGINE_NAME] = mod
+        spec.loader.exec_module(mod)
+    return mod
 
 
 def connect(ro=False, db=None):

@@ -69,17 +69,22 @@ def _db_dir():
     d = (s.get("db_dir") or "").strip()
     if not d:
         return os.path.join(HERE, "db")
-    #rule(4.2): сетевая база только по флагу; дом правила — engine._network_roots_allowed()
-    if d.upper().startswith("Z:") or d.startswith("\\\\") or d.startswith("//"):
-        try:
-            import engine as _E
-            if not _E._network_roots_allowed():
-                _log_http("db_dir", ok=False, detail="db_dir на шаре, флага нет — читаем локальную")
-                return os.path.join(HERE, "db")
-        except Exception as e:
-            _log_http("db_dir", ok=False, detail="flag-check: %s" % e)
-            return os.path.join(HERE, "db")
-    return d
+    #rule(4.2): дом пути базы — `engine.active_db()`; политика V266 — ровно то, что в `folders`
+    #(`plm_settings.scan_roots_of`). P22 (P1, 2026-12-23): гейт `_network_roots_allowed()` удалён
+    #в abdf304 — не зовём; тихий сброс на локальную базу убран, деградация пишется ЯВНО.
+    #Шару не пишем: здесь только чтение базы (`mode=ro`).
+    try:
+        import plm_settings as _S
+        import plm_queries as _Q
+        act = os.path.dirname(str(_Q._engine().active_db() or "").strip())
+        roots = _S.scan_roots_of(s) or []
+    except Exception as e:                    # noqa: BLE001
+        _log_http("db_dir", ok=False, detail="ЯВНАЯ деградация на локальную базу: дом пути недоступен (%s)" % e)
+        return os.path.join(HERE, "db")
+    if d in roots or os.path.normcase(act) == os.path.normcase(d):
+        return d
+    _log_http("db_dir", ok=False, detail="ЯВНАЯ деградация на локальную базу: db_dir=%s вне folders/active_db (act=%s)" % (d, act))
+    return os.path.join(HERE, "db")
 
 
 def _blob_row(db_id):
