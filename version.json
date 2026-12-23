@@ -2,7 +2,7 @@
  "version": "V264",
  "version_num": 264,
  "date": "23.12.2026",
- "notes": "V264: токен моста ротирован, механизм site_token_rotate.py, STATE/скиллы §19",
+ "notes": "V264: токен вынесен в Z secrets (+ACL, token_file), ротация через файл, pythonw-журнал",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -17,13 +17,13 @@
   "plm_creo_parse.py": "2b5003b2e6dbcc1fcbf1da2985a14ea204ac72b9dd82e50938798ca727015039",
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
-  "engine.py": "5d1d904d9aa23bc296e82d1d8cded2e9d53b0f0e863f5b833556217dc5f601d2",
+  "engine.py": "f8beb762a34e8ef68b1352ee1db0dd901f7308affc05fa124685f7faa3324e08",
   "plm_reader.py": "b9a9e0ef465978097dd52b7dc788f75f3a1c1254700aa379e21eed9a11051758",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
   "plm_dbview.py": "b8fc862ff51c42c3cb3c824c14e4b11813af1a69a7bc73097e28bbe668353414",
-  "plm_settings.py": "528c0c4efcc7b8273de09cd65e51498b20ef524aea685534fe8d8d76462d23ab",
+  "plm_settings.py": "dbd624ec4630837a8fed1ac2407ad0804f684ff0a6cde171851ec1fb442893d7",
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
   "creo_read.py": "112c8f3138f3d00a7091222565722e160a8d9a8681b51c2f8cf5442780ecc68f",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "3f4f23fb945ff314671c143c82a24c37888226271671af6e4b9318fb463745d5",
+  "STATE.md": "89b18ba10b12380084a96511e470271381d93363c6c777fe373468c8833815a8",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
