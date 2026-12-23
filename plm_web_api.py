@@ -1995,6 +1995,17 @@ def handle_get(handler, p, qs):
             # V252: сверка версии и sha256 по манифесту version.json (админ — по авторизации)
             import plm_updater as _U
             return auth.json_response(handler, _U.status())
+        if p == "/api/plm/update/status":
+            # P24: расширенный dry-run check; target/source — из query (для Z:/шары —
+            # только проверка доступности пути, содержимое не читается)
+            import plm_updater as _U
+            t = str((qs.get("target") or [""])[0]).strip()
+            if t and not os.path.isdir(t):
+                return auth.json_response(handler, {"ok": False,
+                                                     "error": "target недоступен: %s" % t}, 400)
+            r = _U.check(target=(t or None),
+                         source=str((qs.get("source") or [""])[0]).strip() or None)
+            return auth.json_response(handler, r, 200 if r.get("ok") else 400)
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
         if p == "/api/plm/search":
@@ -2184,6 +2195,19 @@ def handle_post(handler, p, body):
                                                  "error": "обновление без apply=true"}, 403)
         import plm_updater as _U
         r = _U.apply(apply_flag=True, note=str(data.get("note") or "API"))
+        return auth.json_response(handler, r, 200 if r.get("ok") else 400)
+    if p == "/api/plm/update/apply":
+        # P24: обновление только по явному apply=true; target — из body (песочница)
+        # или settings; путь проверяется на доступность, Z: содержимое не читается
+        import plm_updater as _U
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "обновление без apply=true"}, 403)
+        t = str(data.get("target") or "").strip()
+        if t and not os.path.isdir(t):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "target недоступен: %s" % t}, 400)
+        r = _U.apply(target=(t or None), apply_flag=True, note=str(data.get("note") or "API"))
         return auth.json_response(handler, r, 200 if r.get("ok") else 400)
     if p == "/api/plm/process/start":
         if not data.get("apply"):

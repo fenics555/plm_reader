@@ -34,7 +34,7 @@ import plm_home as _H
 import plm_logger as _LOG
 import make_version_json as MV
 
-PROTECTED_DIRS = ("db", "settings", "log", "data")
+PROTECTED_DIRS = ("db", "settings", "log", "data", "media")  # P24: media — по шапке модуля
 PROTECTED_ROOT_FILES = ("settings.json",)
 
 
@@ -99,6 +99,44 @@ def status(target=None, source=None):
             "protected_skipped": skipped}
 
 
+def check(target=None, source=None):
+    """P24: расширенный dry-run. Локальный эталон (version.json + CODE_FILES) vs узел.
+
+    Если `source` — http(s) — делегируем engine.check_updates (дом истины для GitHub,
+    хэш-подсчёт не дублируется). Возвращает: версия источника и узла, статус
+    ('актуально'/'доступно обновление'), изменённые файлы (rel, sha_local, sha_target),
+    notes.
+    """
+    src = source or HERE
+    tgt = target or target_dir()
+    if str(src).lower().startswith("http"):
+        try:
+            import engine as _E
+            r = _E.check_updates()
+        except Exception as ex:                             # noqa: BLE001
+            return {"ok": False, "error": "engine.check_updates: %s" % ex,
+                    "source": src, "target": tgt}
+        return {"ok": bool(r.get("ok")), "mode": "github", "source": src, "target": tgt,
+                "source_version": r.get("remote"), "target_version": r.get("local"),
+                "status": "доступно обновление" if r.get("available") else "актуально",
+                "changed": [{"rel": n, "sha_local": None, "sha_target": None,
+                             "action": "manifest"} for n in (r.get("files") or {})],
+                "remove": r.get("remove") or [], "notes": r.get("notes") or "",
+                "error": r.get("error") or ""}
+    st = status(target, source)
+    if not st.get("ok"):
+        return st
+    changed = [{"rel": e["file"], "sha_local": e["sha_src"], "sha_target": e["sha_dst"],
+                "action": e["action"]} for e in st.get("changed") or []]
+    state = "доступно обновление" if (changed or st.get("remove")) else "актуально"
+    notes = str((_manifest(src) or {}).get("notes") or "").strip()
+    _log("update_check", True, "status=%s changed=%d target=%s" % (state, len(changed), tgt))
+    return {"ok": True, "mode": "local", "source": st["source"], "target": st["target"],
+            "source_version": st["source_version"], "target_version": st["target_version"],
+            "status": state, "changed": changed, "remove": st.get("remove") or [],
+            "protected_skipped": st.get("protected_skipped") or [], "notes": notes}
+
+
 def apply(target=None, apply_flag=False, note="", source=None):
     if not apply_flag:
         return {"ok": False, "error": "обновление запрещено без apply=true", "code": 403}
@@ -116,7 +154,7 @@ def apply(target=None, apply_flag=False, note="", source=None):
          % (tgt, src, len(changed), len(remove), note))
 
     backup = None
-    if changed:
+    if changed or remove:  # P24: снимок нужен и при переносе устаревших
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(tgt, "settings", "backup_update", stamp)
         os.makedirs(backup, exist_ok=True)
@@ -131,20 +169,46 @@ def apply(target=None, apply_flag=False, note="", source=None):
         _log("update_backup", True, "backup=%s files=%d" % (backup, len(changed)), _t() - t0)
         steps.append("backup: %s" % backup)
 
-    # замена файлов (байт-в-байт)
+    # P24: pre-check — сверка SHA источника ДО замены (единый хеш MV.sha256)
+    if changed:
+        mismatches = [e["file"] for e in changed
+                      if MV.sha256(os.path.join(src, e["file"])) != e["sha_src"]]
+        if mismatches:
+            _log("update_precheck", False, "sha до замены: " + "; ".join(mismatches), _t() - t0)
+            return {"ok": False, "error": "pre-check SHA: " + "; ".join(mismatches),
+                    "steps": steps, "target": tgt}
+        stage = os.path.join(backup, "_new")
+        os.makedirs(stage, exist_ok=True)
+        for e in changed:
+            dst = os.path.join(stage, e["file"].replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(os.path.join(src, e["file"]), dst)
+    # P24: атомарная замена файлов (tmp + os.replace — стандарт дома)
     for e in changed:
-        sp, tp = os.path.join(src, e["file"]), os.path.join(tgt, e["file"])
+        tp = os.path.join(tgt, e["file"])
         os.makedirs(os.path.dirname(tp), exist_ok=True)
-        shutil.copy2(sp, tp)
+        tmp = tp + ".tmp_update"
+        shutil.copy2(os.path.join(stage, e["file"].replace("/", os.sep)), tmp)
+        os.replace(tmp, tp)
     # version.json узла — копия манифеста источника (сам манифест не защищён)
-    shutil.copy2(os.path.join(src, "version.json"), os.path.join(tgt, "version.json"))
-    for n in remove:
-        try:
-            os.remove(os.path.join(tgt, n))
-        except OSError as ex:
-            _log("update_remove", False, "%s: %s" % (n, ex))
-    _log("update_copy", True, "copied=%d removed=%d" % (len(changed), len(remove)), _t() - t0)
-    steps.append("copy: %d файлов" % len(changed))
+    vj = os.path.join(tgt, "version.json")
+    tmpv = vj + ".tmp_update"
+    shutil.copy2(os.path.join(src, "version.json"), tmpv)
+    os.replace(tmpv, vj)
+    # P24: устаревшие — перенос в obsolete\ внутри снимка (паттерн engine.sync_by_manifest)
+    moved = []
+    if backup:
+        obsolete = os.path.join(backup, "obsolete")
+        os.makedirs(obsolete, exist_ok=True)
+        for n in remove:
+            tp = os.path.join(tgt, n)
+            try:
+                shutil.move(tp, os.path.join(obsolete, n.replace("/", os.sep)))
+                moved.append(n)
+            except OSError as ex:
+                _log("update_remove", False, "%s: %s" % (n, ex))
+    _log("update_copy", True, "copied=%d obsolete=%d" % (len(changed), len(moved)), _t() - t0)
+    steps.append("copy: %d файлов (tmp+os.replace), obsolete: %d" % (len(changed), len(moved)))
 
     # пост-проверка: sha256 поставленного + compile() для .py
     problems = []
@@ -184,9 +248,25 @@ def apply(target=None, apply_flag=False, note="", source=None):
         _log("update_postcheck", False, "; ".join(problems), _t() - t0)
         return {"ok": False, "error": "post-check: " + "; ".join(problems),
                 "rollback": False, "steps": steps}
+    # P24: миграция схемы БД ЦЕЛЕВОГО узла (базу «активной» папки не трогаем — урок V160)
+    migrated = None
+    try:
+        import plm_database as _DB
+        dbp = os.path.join(tgt, "db", "plm_reader.db")
+        if os.path.isfile(dbp):
+            v_res = _DB.migrate(dbp, quiet=True)            # шаг за шагом + бэкап внутри
+            migrated = {"from": v_res[0], "to": v_res[1]}
+            _log("update_migrate", True, "схема %s: %s" % (migrated, dbp), _t() - t0)
+            steps.append("migrate: %s" % migrated)
+        else:
+            _log("update_migrate", True, "база узла не найдена: %s" % dbp, _t() - t0)
+    except Exception as ex:                                 # noqa: BLE001
+        migrated = {"error": str(ex)}
+        _log("update_migrate", False, str(ex), _t() - t0)
     _log("update_done", True, "version=%s -> %s ok" % (st["source_version"], tgt), _t() - t0)
     steps.append("post-check OK")
     return {"ok": True, "applied": len(changed), "removed": len(remove),
+            "obsolete": moved, "migrated": migrated,
             "version": st["source_version"], "backup": backup, "steps": steps,
             "target": tgt}
 
@@ -204,6 +284,8 @@ def main():
             target = args[i + 1]
     if apply_flag:
         r = apply(target, apply_flag=True, note="CLI")
+    elif "--check" in args:                                 # P24: расширенный dry-run
+        r = check(target)
     else:
         r = status(target)
     print(json.dumps(r, ensure_ascii=False, indent=1, default=str))

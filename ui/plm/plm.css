@@ -184,6 +184,15 @@ tr.row-ADD td{background:rgba(63,185,80,.08)}tr.row-DEL td{background:rgba(248,8
 .st-in.st-num{width:90px}
 .st-in.st-check{width:16px;accent-color:var(--accent)}
 .st-note{margin-top:10px;font-size:11px;color:var(--muted)}
+/* V267 (leg P25): block «Program update — rollout to share» */
+.up-memo{line-height:1.45;color:var(--muted)}
+.up-actions{gap:6px}
+.up-actions .mini{font-size:11.5px;padding:5px 9px}
+.up-actions .mini#up-apply{color:var(--ok);border-color:var(--ok)}
+.up-report{margin-top:8px;line-height:1.5}
+.up-line{font-size:11px;margin:2px 0;word-break:break-all;color:var(--fg)}
+.up-line b{color:var(--accent)}
+.up-err{color:var(--err)}
 .st-row.st-list{display:block}
 .st-row.st-list .st-items{display:flex;flex-direction:column;gap:4px;margin-top:5px}
 .st-item{display:flex;gap:6px;align-items:center}

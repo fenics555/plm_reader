@@ -1111,6 +1111,77 @@
     html += '</div></div>';
     return html;
   }
+  // V267 (нога P25): блок «Обновление программы» — памятка, поле update_target,
+  // отчёт. Сохранение поля — тем же POST /api/plm/settings (apply=true).
+  function upBlock(d) {
+    var e = (d.entries || []).filter(function (x) { return x.key === 'update_target'; })[0] || {};
+    var v = String(e.value || '');
+    return '<div class="st-sec st-acc up-sec" data-sec="ОБНОВЛЕНИЕ" data-name="Обновление программы (раскатка на шару)" data-n="1">' +
+      '<h4 class="st-head">🔄 Обновление программы (раскатка на шару)</h4><div class="st-body">' +
+      '<div class="st-row st-static up-memo" data-key="up-memo" data-type="text" data-sec="ОБНОВЛЕНИЕ"><div class="st-lab">' +
+      'Что делает: сверяет файлы по SHA-256, сохраняет резервную копию старого кода, атомарно ' +
+      'обновляет программу на шаре и подтягивает схему базы данных. Что останется нетронутым: ' +
+      'ваши settings.json, база данных, история и превью</div></div>' +
+      '<div class="st-row" data-key="update_target" data-type="text" data-sec="ОБНОВЛЕНИЕ"><div class="st-lab">Папка PLM на шаре (update_target)</div>' +
+      '<input class="st-in st-path" type="text" value="' + esc(v) + '" title="' + esc(v) + '"></div>' +
+      '<div class="st-row st-static up-actions" data-key="up-actions" data-type="text" data-sec="ОБНОВЛЕНИЕ"><div class="st-lab">' +
+      '<button class="mini" id="up-save" type="button">сохранить в настройках</button> ' +
+      '<button class="mini" id="up-check" type="button">Проверить версию</button> ' +
+      '<button class="mini" id="up-apply" type="button">Обновить на шаре</button></div></div>' +
+      '<div class="up-report st-note" id="up-report">отчёт — проверьте, затем подтвердите</div></div></div>';
+  }
+  function upWire() {
+    var rep = $('up-report');
+    if (!rep) return;
+    function upTarget() {
+      var inp = document.querySelector('.up-sec .st-row[data-key="update_target"] .st-in');
+      return inp ? String(inp.value || '').trim() : '';
+    }
+    function upLine(s) { return '<div class="up-line">' + s + '</div>'; }
+    function upRender(d) {
+      var h = '';
+      if (d && d.ok === false) h += upLine('<span class="up-err">ошибка: ' + esc(d.error || '—') + '</span>');
+      if (!d) { rep.innerHTML = h || 'нет данных'; return; }
+      h += upLine('режим: ' + esc(d.mode || 'local') + ' · источник: ' + esc(d.source_version || '—') +
+        ' · узел: ' + esc(d.target_version || d.version || '—') +
+        (d.status ? ' · статус: ' + esc(d.status) : ''));
+      if (d.changed) h += upLine('файлов к изменению: ' + d.changed.length +
+        (d.remove ? ' · к переносу в obsolete: ' + d.remove.length : ''));
+      if (d.applied !== undefined) h += upLine('обновлено: ' + d.applied + ' · снято: ' + (d.removed || 0) +
+        ' · в obsolete: ' + ((d.obsolete || []).length));
+      if (d.backup) h += upLine('резервная копия: ' + esc(d.backup));
+      if (d.migrated !== undefined) h += upLine('схема БД: ' + esc(d.migrated ? JSON.stringify(d.migrated) : 'база узла не найдена'));
+      if (d.protected_skipped && d.protected_skipped.length) h += upLine('нетронутое: ' + esc(d.protected_skipped.join(', ')));
+      if (d.notes) h += upLine('заметки: ' + esc(d.notes));
+      if (d.steps && d.steps.length) h += upLine('шаги: ' + esc(d.steps.join(' · ')));
+      rep.innerHTML = h || 'нет данных';
+    }
+    $('up-save').onclick = function () {
+      var v = upTarget();
+      api('/api/plm/settings', { method: 'POST', body: { values: { update_target: v }, apply: true } })
+        .then(function (d) {
+          toast('update_target: сохранено · ' + ((d.changed || []).length));
+          loadSettings();
+        })
+        .catch(function (e) { toast('update_target: ' + e.message); });
+    };
+    $('up-check').onclick = function () {
+      var t = upTarget();
+      rep.innerHTML = 'проверяю…';
+      api('/api/plm/update/status' + (t ? ('?target=' + encodeURIComponent(t)) : ''))
+        .then(upRender)
+        .catch(function (e) { rep.innerHTML = '<span class="up-err">проверка: ' + esc(e.message) + '</span>'; });
+    };
+    $('up-apply').onclick = function () {
+      var t = upTarget();
+      if (!t) { toast('обновление на шаре: заполните update_target'); return; }
+      if (!confirm('Подтвердите: обновить программу на шаре?\ntarget: ' + t + '\napply=true')) return;
+      rep.innerHTML = 'применяю…';
+      api('/api/plm/update/apply', { method: 'POST', body: { apply: true, target: t, note: 'UI V267' } })
+        .then(function (d) { upRender(d); toast('на шаре обновлено файлов: ' + d.applied); })
+        .catch(function (e) { rep.innerHTML = '<span class="up-err">apply: ' + esc(e.message) + '</span>'; });
+    };
+  }
   function loadSettings() {
     api('/api/plm/settings').then(function (d) {
     var entries = d.entries || [];
@@ -1142,6 +1213,7 @@
       html += '</div></div>';
     });
     html += pathsBlock(d);
+    html += upBlock(d);
     html += '<div class="st-note">Запись — POST /api/plm/settings: валидация по реестру, ' +
       'бэкап settings.json.pre_*, сброс к умолчанию. Текущие значения — из settings.json.</div></div>';
     $('content').innerHTML = html;
@@ -1237,6 +1309,7 @@
           });
         }, 2000);
       }
+      upWire();
       filterSt();
     }).catch(function (e) {
       $('content').innerHTML = '<div class="empty">настройки: ' + esc(e.message) + '</div>';
