@@ -1251,140 +1251,13 @@ def scan_item_new(path, feat_dict, pdes=None, pname=None):
 #    Назначение: `engine.do_scan` ждёт dict старого формата (`it[...]`).
 #    Адаптер переводит ящики нового сканера в этот формат — БЕЗ правки do_scan.
 # ═════════════════════════════════════════════════════════════════════════════
-def new_to_old(path, boxes):
-    """
-    Ящики нового сканера → dict старого формата (`scan_item`).
-
-    🔴 V160: флаг `scanner_new` УДАЛЁН — сканер ОДИН (`plm_scanner`), переключателя нет.
-    Адаптер остаётся, потому что `engine.do_scan` читает поля формата `it[...]`.
-    """
-    if not boxes:
-        return None
-    snap = boxes.get("snapshots") or {}
-    mm = boxes.get("master_mat") or {}
-    bodies = boxes.get("bodies") or []
-    links = boxes.get("links") or {}
-    # ОБЪЁМ: сумма по телам (у детали может быть НЕСКОЛЬКО тел!)
-    vol = 0.0
-    for b in bodies:
-        v = b.get("volume")
-        if v:
-            vol += float(v)
-    # МАТЕРИАЛ: мастер или первый не-системный
-    # 🔴 ГРАБЛЯ (найдена сверкой 03.11.2026): `current_material` часто = ССЫЛКА
-    # `PTC_MASTER_MATERIAL` (имя таблицы, а не материал!) — эталон такое ОТБРАСЫВАЛ.
-    _JUNK = ("PTC_MASTER_MATERIAL", "PTC_ASSIGNED_MATERIAL", "PTC_SYSTEM_MTRL_PROPS",
-             "PTC_MATERIAL_NAME", "PTC_MATERIAL_DESCRIPTION", "PTC_MATERIAL_TYPE",
-             "PTC_MASTER_MATERIAL_NAME", "MM_ASSY", "MM_PART", "NONE")
-
-    def _is_junk_material(s):
-        """Служебное имя схемы (PTC_*/PRO_*/MM_*) — НЕ материал."""
-        u = (s or "").strip().upper()
-        return (not u) or u in _JUNK or u.startswith(("PTC_", "PRO_", "MM_", "NEUT_"))
-
-    material = ""
-    for _cand in (mm.get("current_material"), mm.get("master_name"), mm.get("reported_name")):
-        if not _is_junk_material(_cand):
-            material = _cand.strip()
-            break
-    if not material:
-        for m in (mm.get("materials") or []):
-            _s = (m.get("name") or "").strip()
-            if not m.get("system") and not _is_junk_material(_s):
-                material = _s
-                break
-    # СВЯЗИ: refs (состав) из components
-    refs = {}
-    for c in (links.get("components") or []):
-        refs[c.get("name")] = c.get("count", 1)
-    # 🔴 04.11.2026: ЧЕРТЁЖ → МОДЕЛЬ (`model_names`/Dwg_Models) и МАНУФАКТУРИНГ → ИЗДЕЛИЕ
-    # (`ref_model_info`). Раньше `model_names` собирался в `extract_links`, но В БАЗУ НЕ ШЁЛ:
-    # адаптер отдавал только `components` ⇒ связь чертежа терялась (в базе 0 пар `drw`).
-    # Замер 3 папок владельца: чертёж→модель 816 пар, MFG→изделие 766 пар.
-    for _mn in (links.get("model_names") or []):
-        _mn = (_mn or "").strip()
-        if _mn and _mn not in refs:
-            refs[_mn] = 1
-    for _rm in (links.get("ref_models") or []):
-        _rm = (_rm or "").strip()
-        if _rm and _rm not in refs:
-            refs[_rm] = 1
-    try:
-        st = os.stat(path)
-        size, mtime = st.st_size, st.st_mtime
-    except OSError:
-        size, mtime = 0, 0
-    # 🔴 РОЛЬ — НЕ `kind`! `kind` = тип файла (PART/ASSEMBLY/DRAWING), а роль —
-    # `MFG` / `nasled.<родитель>` / `proizv.<родитель>` по СОДЕРЖИМОМУ (creo_read.role).
-    # Сверка 03.11.2026: `kind` давал 'ASSEMBLY' вместо 'MFG', 'PART' вместо 'proizv.X'.
-    try:
-        _raw = boxes.get("_raw") or read_file(path, dump_dir=None)
-        _role = _CR.role(_raw, frozenset(), os.path.basename(path)) if _raw else ""
-    except Exception:
-        _role = ""
-    # 🔴 РЕВИЗИЯ/АВТОР/ДАТА — из ИСТОРИИ (`last_hist`), а НЕ из `rev_string`!
-    # Сверка 03.11.2026: `rev_string` давал мусор ('122'→'2004', '73'→'15', '122'→'274968'),
-    # потому что rev_string — служебная строка, а не ревизия. Эталон берёт последнюю запись
-    # истории: (ревизия, пользователь, дата правки).
-    try:
-        _raw2 = _raw
-        _h = _CR.last_hist(_raw2) or ("", "", "")
-    except Exception:
-        _h = ("", "", "")
-    # 🔴 ПАРАМЕТРЫ (cparams) — V160: РАНЬШЕ АДАПТЕР ОТДАВАЛ `cparams: []` ⇒ `do_scan`
-    # собирал 29 452 значения параметров (1473/файл!) и ВЫБРАСЫВАЛ их: `params` не писалась,
-    # а время на разбор тратилось. Теперь параметры идут в базу (`params`).
-    _cparams = []
-    try:
-        for _pn, _pv in (boxes.get("params") or []):
-            _cparams.append((_pn, "", _pv))       # (имя, тип, значение)
-    except Exception:
-        _cparams = []
-    # 🔴 ИСТОРИЯ (hist2) — V160: РАНЬШЕ АДАПТЕР ЕЁ НЕ ЗАПОЛНЯЛ (`hist2: []`) ⇒
-    # `do_scan` писал в таблицу `history` ПУСТОТУ, и история перестала собираться
-    # (живой факт: у g9650.prt.1 — 26367 записей с ПУСТОЙ датой). Теперь — из файла:
-    # `creo_read.user_time()` даёт (позиция, пользователь, дата) — все записи журнала.
-    _hist2 = []
-    try:
-        _raw3 = _raw
-        for _pos, _who, _dt in (_CR.user_time(_raw3) or []):
-            _hist2.append({"user": _who or "USER", "computer": "", "creo": "",
-                           "ts": _dt.strftime("%d.%m.%Y %H:%M:%S") if _dt else "",
-                           "rev": "", "action": ""})
-        _lh = _CR.last_hist(_raw3) or ("", "", "")
-        if _lh[0] or _lh[1] or _lh[2]:
-            _hist2.append({"user": _lh[1] or "USER", "computer": "", "creo": "",
-                           "ts": _lh[2] or "", "rev": _lh[0] or "", "action": ""})
-    except Exception:
-        _hist2 = []
-    return {
-        "model": model_of(path),
-        "path": path,
-        "size": size,
-        "mtime": mtime,
-        "volume": vol or 0.0,
-        "material": material,
-        "name": snap.get("name", "") or "",
-        "designation": snap.get("designation", "") or "",
-        "rev": _h[0] or snap.get("rev", "") or "",
-        "author": _h[1] or snap.get("user", "") or "",
-        "revdate": _h[2] or snap.get("ts", "") or "",
-        "role": _role or snap.get("kind", "") or "",
-        "refs": refs,
-        "hist": 0,
-        "creo": snap.get("creo", "") or "",
-        "base": "", "dkind": "", "copy_from": links.get("copy_from", "") or "",
-        "parts": [], "derived_all": [(d, "наследование") for d in (links.get("derived") or [])],
-        "props_all": [], "cparams": _cparams, "family": [], "hist2": _hist2, "media": [],
-        # ★ ДОПОЛНИТЕЛЬНО (новые данные — для расширенной записи)
-        "_new": boxes,
-    }
-
-
-def scan_item_new_old(path, feat_dict=None, pdes=None, pname=None):
-    """Новый сканер → СТАРЫЙ формат (для `engine.do_scan`)."""
-    boxes = scan_item_new(path, feat_dict or FEATTYPE, pdes=pdes, pname=pname)
-    return new_to_old(path, boxes)
+# ═════════════════════════════════════════════════════════════════════════════
+# 7. V265 (Wave 3, нога P11): мост `new_to_old` УБРАН.
+# Проверка Select-String по tests\ — внешних вызовов НЕТ; `engine.do_scan` читает
+# ящики напрямую через писатели слоёв (`scan_write_file`), файл читается ОДИН раз,
+# `hist2`/`refs`/`derived`/`props` вычисляются из ящиков в `_w_structure`/`_w_core`.
+# Совместимый адаптер оставлен бы был только для тестов — их нет, значит мост убираем.
+# ═════════════════════════════════════════════════════════════════════════════
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1456,6 +1329,7 @@ import time
 import hashlib                       # 🔴 V225: sha256 для `media` (был только внутри read_file)
 
 import plm_schema                      # 🔴 V225: ЕДИНЫЙ ИСТОЧНИК СХЕМЫ (паритет-тест 32/32)
+import plm_home                        # 🔴 V265: единый дом временных файлов (`tmp_dir()`), не %TEMP% Creo
 SCHEMA_V141 = plm_schema.SCHEMA        # алиас: таблицы (в т.ч. `media`) создаёт plm_schema;
 
 
@@ -1518,7 +1392,8 @@ def path_parts(path):
 
 def draft_path():
     """Путь ЧЕРНОВИКА (запись идёт ТОЛЬКО сюда, не в боевую!)."""
-    return os.path.join(tempfile.gettempdir(), "plm_reader_draft_%d.db" % os.getpid())
+    # 🔴 V265: дом временных файлов plm_home.tmp_dir() — изоляция от системного %TEMP% Creo.
+    return os.path.join(plm_home.tmp_dir(), "plm_reader_draft_%d.db" % os.getpid())
 
 
 def open_draft(db=None):
@@ -1535,13 +1410,125 @@ def open_draft(db=None):
 # ПОЛНЫЙ счётчик полей (`len(_uf)`) сохраняем — видно, СКОЛЬКО полей было.
 UF_FIELD_MAX = 512
 
+# ═════════════════════════════════════════════════════════════════════
+# ЧАСТЬ B2. V265 (Wave 3, нога P11): РЕЕСТР СЛОЁВ + УМНЫЙ СКАН.
+# Слой = группа таблиц. Активные: `core/params/structure/cad_deep`; `media` — при
+# `graph_media=True`; `mesh` — при `scan_mesh=True` (настройка; по умолчанию TRUE —
+# живое поведение V247 сохраняется). Точки входа: `write_item` (тесты, `write_folder`),
+# `scan_write_file` (`engine.do_scan`), `smart_scan` (умный скан в рабочую копию).
+# ═════════════════════════════════════════════════════════════════════
+SCAN_LAYERS = {
+    "core":      ("snapshots", "items", "item_ver", "health", "history"),
+    "params":    ("params",),
+    "structure": ("links", "derived", "props", "family", "components", "drawing",
+                  "changes"),                 # `changes` — журнал, добавлен в реестр
+    "cad_deep":  ("features", "dimensions", "dim_all", "equations", "mass_props",
+                  "bodies", "materials", "master_mat", "matrices", "tools",
+                  "unknown_fields"),
+    "media":     ("media",),
+    "mesh":      ("mesh_blobs",),
+}
 
-def write_item(con, path, boxes):
+import datetime
+
+
+def active_layers():
+    lay = {"core", "params", "structure", "cad_deep"}
+    if bool(cfg("graph_media", True)):
+        lay.add("media")
+    if bool(cfg("scan_mesh", True)):
+        lay.add("mesh")
+    return lay
+
+
+def build_scan_ctx(con, full=False, layers=None, prev=None, now=None):
+    """Контекст скан-конвейера: карта БД в RAM (`prev`, по norm_path) + дедуп-множества слоёв.
+
+    🔴 V265 (нога P12): `changed_now=True` по умолчанию — `engine.do_scan` дописывает журнал
+    (`_w_structure`), потому что в писатели доходят ТОЛЬКО реально изменённые файлы
+    (неизменённые отсекаются раньше, в ветке `skipped`). `smart_scan` переставляет флаг
+    на файл сам (неизменённый файл с пустым слоем — это добор, не изменение)."""
+    return {"con": con, "full": bool(full), "layers": set(layers or active_layers()),
+            "now": now or time.strftime("%Y-%m-%d %H:%M:%S"),
+            "prev": prev if prev is not None else load_prev(con),
+            "seen_der": set(), "seen_derp": set(), "seen_prop": set(),
+            "seen_propp": set(), "seen_models": set(), "seen_links": set(),
+            "seen_h": set(), "last_kind": None, "changed_now": True}
+
+
+def load_prev(con):
+    prev = {}
+    try:
+        for r in con.execute("SELECT path,volume,material,name,designation,rev,author,"
+                             "revdate,role,size,mtime,created FROM snapshots"):
+            prev[os.path.normcase(r[0])] = r
+    except sqlite3.Error as e:
+        _LOG.emit("scanner", "ERROR", "load_prev", 0, False, str(e))
+    return prev
+
+
+def _stem3(name):
+    try:
+        return _CR.stem(name)
+    except Exception:                        # noqa: BLE001
+        return str(name or "")
+
+
+def _is_drawing_file(path):
+    p = (path or "").lower()
+    return ".drw." in p or p.endswith(".drw")
+
+
+def _is_copy_file(path):
+    low = (path or "").lower()
+    return ".xpr." in low or low.endswith(".xpr") or ".crc." in low or low.endswith(".crc")
+
+
+# Тот же список «шаблонных имён», что `engine._NOT_PARENTS` (дом правила — engine).
+_NOT_PARENTS = {"NONE", "MM_ASSY", "MM_PART", "SBORKA_MM", "SBORKA_MFG", "MFG_NC",
+                "PTC_MASTER_MATERIAL", "PTC_ASSIGNED_MATERIAL", "PTC_MATERIAL_TYPE",
+                "PTC_NOTE_TEXT", "PTC_ACTUAL_PAT_MEMBERS", "ISO", "MC", "UNITS",
+                "PRO_MP_MASS", "MATERIAL", "NAME"}
+
+
+def _machine_name():
+    import socket
+    return (os.environ.get("COMPUTERNAME") or os.environ.get("HOSTNAME")
+            or socket.gethostname() or "?").strip() or "?"
+
+
+_JUNK_MATERIAL = ("PTC_MASTER_MATERIAL", "PTC_ASSIGNED_MATERIAL", "PTC_SYSTEM_MTRL_PROPS",
+                  "PTC_MATERIAL_NAME", "PTC_MATERIAL_DESCRIPTION", "PTC_MATERIAL_TYPE",
+                  "PTC_MASTER_MATERIAL_NAME", "MM_ASSY", "MM_PART", "NONE")
+
+
+def _is_junk_material(s):
+    u = (s or "").strip().upper()
+    return (not u) or u in _JUNK_MATERIAL or u.startswith(("PTC_", "PRO_", "MM_", "NEUT_"))
+
+
+def write_item(con, path, boxes, ctx=None, layers=None):
     """
     Записать ОДИН разобранный файл в черновик (одна транзакция).
 
-    ПИШЕМ ВСЁ, что вернул сканер (закон: ничего не отбрасывать).
+    V265 (Wave 3): запись идёт по РЕЕСТРУ СЛОЁВ `SCAN_LAYERS` (диспетчер
+    `write_layers`). `write_item` — точка входа тестов и `write_folder`; полный
+    скан (`engine.do_scan`) зовёт `scan_write_file` с контекстом (`build_scan_ctx`).
+    Закон прежний: ПИШЕМ ВСЁ, что вернул сканер; перескан ЗАМЕНЯЕТ (чистка перед
+    записью — V160.4), ничего не отбрасывать.
     """
+    if not boxes:
+        return 0
+    ctx = ctx or build_scan_ctx(con, full=bool(cfg("full", False)))
+    n = 0
+    for name in ("core", "params", "structure", "cad_deep", "media", "mesh"):
+        if name in (layers or ctx["layers"]):
+            n += _LAYER_WRITE[name](con, path, boxes, ctx)
+    return n
+
+
+def _w_core(con, path, boxes, ctx):
+    """core-слой (V265): items · item_ver · snapshots · health · history."""
     if not boxes:
         return 0
     pp = path_parts(path)
@@ -1566,11 +1553,7 @@ def write_item(con, path, boxes):
     # В `engine.do_scan` очистка есть (`params`, `history`), а здесь — НЕ БЫЛО.
     # ТЕПЕРЬ: перед записью файла чистим ВСЕ его строки во всех таблицах «по пути» — тогда
     # перескан ЗАМЕНЯЕТ данные, а не НАКАПЛИВАЕТ. База не растёт (проверено замером).
-    for _tb in ("bodies", "materials", "master_mat", "tools", "dim_all",
-                "matrices", "unknown_fields",
-                "drawing", "equations", "mass_props", "dimensions", "features",
-                "components",                          # V225: `props`/`derived` — БЕЗ колонки path
-                "media"):                    # 🔴 V225 КАСКАД: превью живёт по тому же `path`
+    for _tb in ("snapshots", "health", "history"):   # V265: чистка только core-таблиц
         try:
             con.execute("DELETE FROM [%s] WHERE path=?" % _tb, (path,))
         except Exception:
@@ -1579,6 +1562,10 @@ def write_item(con, path, boxes):
     if _del_err:
         print("  ОШИБКА DELETE (%d): %s | %s" % (_del_err, ",".join(_failed),
                                                   os.path.basename(path)))
+
+    # V265: тела/материалы/мастер/инструменты/размеры-номиналы/матрицы/«не изучено»
+    # пишутся в cad_deep (`_w_cad_deep`); params — в `_w_params`; links/drawing/components
+    # — в structure (`_w_structure`); media — в `_w_media`; mesh — в `_w_mesh`.
 
     # --- ИЗДЕЛИЕ (уникальность: «модель в папке») ---
     con.execute("INSERT OR IGNORE INTO items(item_key,model,folder,n_files,n_versions,exts,last_mtime) "
@@ -1628,119 +1615,11 @@ def write_item(con, path, boxes):
              snap.get("created") or (_st.st_ctime if _st else 0),
              pp["file_name"], pp["ext"], pp["version"]))
 
-    # --- ТЕЛА (у каждого свои volume/density/mass) ---
-    # ⚠️ ЗАМЕР: `gen_mass_prop_data` бывает и БЕЗ данных (vol=None) — это СХЕМА, не тело.
-    #    Пишем ТОЛЬКО записи С ДАННЫМИ (пустая = данных нет — это ФАКТ, не «фильтр мусора»).
-    for t in boxes.get("bodies") or []:
-        if t.get("volume") is None and t.get("mass") is None:
-            continue                       # данных нет — писать нечего
-        put("bodies", "INSERT INTO bodies(path,model,folder,version,body_id,seq,volume,density,"
-                      "surfarea,mass) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                      (path, m, pp["folder"], pp["version"], t.get("body_id"), t.get("seq"),
-                       t.get("volume"), t.get("density"), t.get("surfarea"), t.get("mass")))
+    # V265: тела/материалы/мастер-материал/инструменты/номиналы/«не изучено» —
+    # пишет слой `cad_deep` (writer `_w_cad_deep`); `params` — writer `_w_params`.
 
-    # --- МАТЕРИАЛЫ: карточки (из master_mat.materials) ---
-    mm = boxes.get("master_mat") or {}
-    for mat in mm.get("materials") or []:
-        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
-                         "VALUES (?,?,?,?,?,?)",
-                         (path, m, mat.get("name"), mat.get("description"), mat.get("n_props"), 0))
-    # МАТЕРИАЛЫ из extract_materials (системный — ПОМЕЧАЕМ, не отбрасываем!)
-    for mat in boxes.get("materials") or []:
-        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
-                         "VALUES (?,?,?,?,?,?)",
-                         (path, m, mat.get("name"), mat.get("description"),
-                          mat.get("n_props"), 1 if mat.get("system") else 0))
-
-    # --- МАСТЕР-МАТЕРИАЛ (один на деталь) ---
-    con.execute("INSERT OR REPLACE INTO master_mat"
-                "(path,model,current_material,master_name,reported_name,has_master) "
-                "VALUES (?,?,?,?,?,?)",
-                (path, m, mm.get("current_material"), mm.get("master_name"),
-                 mm.get("reported_name"), 1 if mm.get("has_master") else 0))
-    n += 1
-
-    # --- ИНСТРУМЕНТЫ (.mfg) ---
-    for t in boxes.get("tools") or []:
-        put("tools", "INSERT INTO tools(path,model,tool_id,n_params,assem) VALUES (?,?,?,?,?)",
-            (path, m, t.get("tool_id"), t.get("n_params"), t.get("assem")))
-
-    # --- ВСЕ номиналы размеров ---
-    for d in boxes.get("dimensions") or []:
-        for i, nom in enumerate(d.get("nominals_all") or []):
-            put("dim_all", "INSERT INTO dim_all(path,model,feat_id,nominal,idx) VALUES (?,?,?,?,?)",
-                (path, m, d.get("feat_id"), nom, i))
-
-    # --- «НЕ ИЗУЧЕНО» (закон: «в файлах мусора НЕТ» — собираем ВСЁ) ---
-    # 🔴🔴 V160 (ПРОИЗВОДИТЕЛЬНОСТЬ): РАНЬШЕ — СТРОКА НА КАЖДОЕ ИМЯ ПОЛЯ.
-    # Замер: **26 070 строк на 20 файлов = 92% ВСЕЙ ЗАПИСИ**, 1303 строки/файл.
-    # При 60 000 файлов это ≈ 85 млн строк и **~19 минут только на запись** (на шаре — больше).
-    # ТЕПЕРЬ: ОДНА строка на файл — имя `__ALL__`, `count` = сколько полей, а САМ СПИСОК
-    # в `model` (JSON) — данные НЕ теряются (закон соблюдён), запись падает в 1300 раз.
-    _uf = boxes.get("unknown_fields") or {}
-    if _uf:
-        try:
-            import json as _json
-            _payload = _json.dumps(_uf, ensure_ascii=False, sort_keys=True)
-        except Exception:
-            _payload = ""
-        # 🔴 V188: ОГРАНИЧЕНИЕ РАЗМЕРА СЫРОГО ДАМПА. Без этого одна строка ≈20 КБ
-        # (JSON ~1300 имён полей), и таблица раздувается до гигабайтов. Счётчик полей
-        # `len(_uf)` сохраняем ПОЛНЫМ — «сколько полей было» видно, обрезан лишь хвост.
-        if len(_payload) > UF_FIELD_MAX:
-            _payload = _payload[:UF_FIELD_MAX] + "…(обрезано V188)"
-        con.execute("INSERT INTO unknown_fields(path,model,name,count) VALUES (?,?,?,?)",
-                    (path, _payload, "__ALL__", len(_uf)))
-        n += 1
-
-    # --- МАТРИЦЫ / ГАБАРИТЫ (§181) ---
-    # --- ПАРАМЕТРЫ (params) ---
-    con.execute("DELETE FROM params WHERE path=?", (path,))
-    for _pn, _pv in boxes.get("params") or []:
-        if _pv and _pv != "~пусто" and not any(ord(ch) < 32 for ch in str(_pv)):
-            put("params", "INSERT INTO params(path,model,name,type,value) VALUES (?,?,?,?,?)",
-                (path, m, _pn, "str", str(_pv)))
-
-    # --- СВЯЗИ ДЛЯ ГРАФА (links: asm_comp + dwg со снятием расширения через _CR.stem) ---
-    _lk = boxes.get("links") or {}
-    if pp["ext"] == "asm" and (_lk.get("components") or []):
-        con.execute("DELETE FROM links WHERE parent=? AND source='asm_comp'", (m,))
-        for _c in _lk.get("components") or []:
-            _cn = _CR.canon_model(_c.get("name") or "")   # V193: канон (UPPER) + отсев обрывков
-            # 🔴 V188: ЖЁСТКИЙ ЗАПРЕТ САМО-СВЯЗИ (без регистра): модель не ссылается сама на себя.
-            if _cn and _stem_low(_cn) != _stem_low(m):
-                put("links", "INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                    (m, _cn, int(_c.get("count") or 1), "asm_comp", "состав"))
-    if pp["ext"] == "drw" and (_lk.get("model_names") or []):
-        con.execute("DELETE FROM links WHERE parent=? AND source='dwg'", (m,))
-        for _dn in _lk.get("model_names") or []:
-            _dc = _CR.canon_model(_dn or "")              # V193: канон (UPPER) + отсев обрывков
-            # 🔴 V188: ЖЁСТКИЙ ЗАПРЕТ САМО-СВЯЗИ (без регистра).
-            if _dc and _stem_low(_dc) != _stem_low(m):
-                put("links", "INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                    (m, _dc, 1, "dwg", "чертёж"))
-
-    import json as _json
-    for mx in boxes.get("matrices") or []:
-        put("matrices", "INSERT INTO matrices(path,model,field,dims,vals) VALUES (?,?,?,?,?)",
-            (path, m, mx.get("field"), _json.dumps(mx.get("dims")),
-             _json.dumps(mx.get("values"))))
-
-    # --- ЧЕРТЁЖ (.drw) ---
-    dr = boxes.get("drawing") or {}
-    if dr and pp["ext"] == "drw":   # ТОЛЬКО для чертежей!
-        con.execute("INSERT OR REPLACE INTO drawing"
-                    "(path,model,source_models,states,uniq_name,sheet_size) "
-                    "VALUES (?,?,?,?,?,?)",
-                    (path, m, _json.dumps(dr.get("source_models")),
-                     _json.dumps(dr.get("states")), dr.get("uniq_name"),
-                     dr.get("sheet_size")))
-        n += 1
-
-    # --- СОСТАВ СБОРКИ (компоненты) ---
-    for c in (boxes.get("links") or {}).get("components") or []:
-        put("components", "INSERT INTO components(path,model,comp,count,kind) VALUES (?,?,?,?,?)",
-            (path, m, c.get("name"), c.get("count"), "model_ref"))
+    # V265: links (plm_tree/mentions/asm_comp/dwg/mfg/family) · components · drawing —
+    # пишет слой `structure` (writer `_w_structure`).
 
     # --- ЗДОРОВЬЕ ---
     h = boxes.get("health") or {}
@@ -1751,30 +1630,180 @@ def write_item(con, path, boxes):
                      int(h.get("inactive") or 0), h.get("state") or ""))
         n += 1
 
-    # 🔴 V225: ПРЕВЬЮ В БАЗЕ (таблица `media`) — только байты, уже прочитанные сканером (§96.1)
-    for rec in boxes.get("media") or []:
-        bts = rec.get("bytes") or b""
-        if not bts:
-            continue
-        put("media", "INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,size,sha,ts) "
-                     "VALUES (?,?,?,?,?,?,?)",
-            (path, m, rec.get("fmt"), bts, len(bts),
-             hashlib.sha256(bts).hexdigest(),
-             time.strftime("%Y-%m-%dT%H:%M:%S")))
+    # V265: media — слой `media` (`_w_media`); mesh — слой `mesh` (`_w_mesh`).
 
-    # 🔴 V247: mesh_blobs — автономная 3D-ячейка (sidecar .wrl/.obj/.stl или байтовый набросок),
-    # свежесть по sha256/mtime источника; точный путь (CREO) — отдельный вызов из витрины.
-    try:
-        import mesh_builder as _MB
-        _MB.store_scan_mesh(con, path, m, commit=False)
-    except Exception as e:                        # noqa: BLE001
-        _failed.append("mesh_blobs: %s" % e)
+    # 🔴 V126/V265: ИСТОРИЯ — core-слой, перенесена из `engine.do_scan`.
+    # Дедуп (ts,user,rev) —law V154 (04.11.2026): одна строка на (ts,user,rev), дубли режем.
+    raw = boxes.get("_raw")
+    if raw:
+        seen_h = ctx["seen_h"]
+        hist = []
+        try:
+            for _pos, _who, _dt in (_CR.user_time(raw) or []):
+                hist.append((_dt.strftime("%d.%m.%Y %H:%M:%S") if _dt else "",
+                             _who or "USER", "", "", "", ""))
+            _lh = _CR.last_hist(raw) or ("", "", "")
+            if _lh[0] or _lh[1] or _lh[2]:
+                hist.append((_lh[2] or "", _lh[1] or "USER", "", "", _lh[0] or "", ""))
+        except Exception:                    # noqa: BLE001
+            hist = []
+        rows = []
+        _nkey = os.path.normcase(path)
+        for _ts, _usr, _comp, _creo, _rev, _act in hist:
+            _key = (_nkey, _ts, _usr, _rev)
+            if _key in seen_h:
+                continue
+            seen_h.add(_key)
+            try:
+                _ts_int = int(datetime.datetime.strptime(
+                    _ts, "%d.%m.%Y %H:%M:%S")
+                    .replace(tzinfo=datetime.timezone.utc).timestamp()) if _ts else None
+            except Exception:                # noqa: BLE001
+                _ts_int = None
+            rows.append((path, m, _ts, _usr, _comp, _creo, _rev, _act, _ts_int))
+        if rows:
+            con.executemany("INSERT INTO history (path,model,ts,user,computer,creo,rev,"
+                            "action,ts_int) VALUES (?,?,?,?,?,?,?,?,?)", rows)
+            n += len(rows)
+
 
     # 🔴 V225: пакетная запись — одна executemany на таблицу (commit не чаще, чем был)
     for _tb, (_sql, _rows) in buf.items():
         if _rows:
             con.executemany(_sql, _rows)
 
+    return n
+
+
+def _clean_w(con, tables, val, fname, key="path"):
+    """V265: очистка таблиц слоя перед записью (закон V160.4 — перескан ЗАМЕНЯЕТ,
+    а не НАКАПЛИВАЕТ; молчаливый `except: pass` — больше нет)."""
+    err = 0
+    failed = []
+    for _tb in tables:
+        try:
+            con.execute("DELETE FROM [%s] WHERE %s=?" % (_tb, key), (val,))
+        except Exception:                    # noqa: BLE001
+            err += 1
+            failed.append(_tb)
+    if err:
+        print("  ОШИБКА DELETE (%d): %s | %s" % (err, ",".join(failed), fname))
+    return err
+
+
+def _w_params(con, path, boxes, ctx):
+    """params-слой (V265): ВСЕ параметры без отсева (закон V160.3).
+
+    🔴 Нога P12 (V265): это ЕДИНЫЙ писатель `params` — дублирующий блок был вычищен
+    из `engine.do_scan`. Закон 04.11.2026 (объём базы в 1.5 раза) живёт здесь:
+    пустые имена — ОДНОЙ строкой-списком `__EMPTY__`, а не 18 отдельными строками."""
+    pp = path_parts(path)
+    m = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
+    _clean_w(con, ("params",), path, os.path.basename(path))
+    rows = []
+    empty = []
+    for _pn, _pv in boxes.get("params") or []:
+        if _pv and _pv != "~пусто" and not any(ord(ch) < 32 for ch in str(_pv)):
+            rows.append((path, m, _pn, "str", str(_pv)))
+        else:
+            empty.append(_pn)
+    if rows:
+        con.executemany("INSERT INTO params(path,model,name,type,value) VALUES (?,?,?,?,?)",
+                        rows)
+    if empty:
+        con.execute("INSERT INTO params(path,model,name,type,value) VALUES (?,?,?,?,?)",
+                    (path, m, "__EMPTY__", "list", ",".join(sorted(empty))))
+    return len(rows) + (1 if empty else 0)
+
+
+def _w_cad_deep(con, path, boxes, ctx):
+    """cad_deep (V265): bodies · materials · master_mat · tools · dim_all · matrices ·
+    unknown_fields + ЧЕТЫРЕ таблицы из ящиков: features · dimensions · equations ·
+    mass_props (§171–§175; раньше писались только пустые чистки — TЗ Wave 3, п.1)."""
+    import json as _json
+    pp = path_parts(path)
+    m = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
+    fname = os.path.basename(path)
+    _clean_w(con, ("bodies", "materials", "master_mat", "tools", "dim_all", "matrices",
+                    "unknown_fields", "features", "dimensions", "equations", "mass_props"),
+             path, fname)
+    buf = {}
+    def put(t, sql, row):
+        buf.setdefault(t, [sql, []])[1].append(row)
+    # ⚠️ ЗАМЕР V160.3: `gen_mass_prop_data` бывает БЕЗ данных — пишем только С ДАННЫМИ.
+    for t in boxes.get("bodies") or []:
+        if t.get("volume") is None and t.get("mass") is None:
+            continue
+        put("bodies", "INSERT INTO bodies(path,model,folder,version,body_id,seq,volume,"
+                      "density,surfarea,mass) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (path, m, pp["folder"], pp["version"], t.get("body_id"), t.get("seq"),
+             t.get("volume"), t.get("density"), t.get("surfarea"), t.get("mass")))
+    mm = boxes.get("master_mat") or {}
+    for mat in mm.get("materials") or []:
+        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
+                         "VALUES (?,?,?,?,?,?)",
+            (path, m, mat.get("name"), mat.get("description"), mat.get("n_props"), 0))
+    for mat in boxes.get("materials") or []:
+        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
+                         "VALUES (?,?,?,?,?,?)",
+            (path, m, mat.get("name"), mat.get("description"),
+             mat.get("n_props"), 1 if mat.get("system") else 0))
+    con.execute("INSERT OR REPLACE INTO master_mat"
+                "(path,model,current_material,master_name,reported_name,has_master) "
+                "VALUES (?,?,?,?,?,?)",
+                (path, m, mm.get("current_material"), mm.get("master_name"),
+                 mm.get("reported_name"), 1 if mm.get("has_master") else 0))
+    n = 1
+    for t in boxes.get("tools") or []:
+        put("tools", "INSERT INTO tools(path,model,tool_id,n_params,assem) VALUES (?,?,?,?,?)",
+            (path, m, t.get("tool_id"), t.get("n_params"), t.get("assem")))
+    for d in boxes.get("dimensions") or []:
+        for i, nom in enumerate(d.get("nominals_all") or []):
+            put("dim_all", "INSERT INTO dim_all(path,model,feat_id,nominal,idx) VALUES (?,?,?,?,?)",
+                (path, m, d.get("feat_id"), nom, i))
+    # ★ Wave 3, п.1 ТЗ: запись в 4 таблицы из ящиков (парами path,model,k,v).
+    for f in boxes.get("features") or []:
+        put("features", "INSERT INTO features(path,model,feat_id,defs,typenum,typename,"
+                        "symbol_key,parent_id,seq) VALUES (?,?,?,?,?,?,?,?,?)",
+            (path, m, f.get("feat_id"), f.get("defs"), f.get("typenum"), f.get("typename"),
+             f.get("symbol_key"), f.get("parent_id"), f.get("seq")))
+    for d in boxes.get("dimensions") or []:
+        put("dimensions", "INSERT INTO dimensions(path,model,feat_id,dim_type,nominal,"
+                          "tol_class,tol_type,bound,dim_name) VALUES (?,?,?,?,?,?,?,?,?)",
+            (path, m, d.get("feat_id"), d.get("dim_type"), d.get("nominal"), d.get("tol_class"),
+             d.get("tol_type"), d.get("bound"), d.get("dim_name")))
+    for e in boxes.get("equations") or []:
+        put("equations", "INSERT INTO equations(path,model,kind,name,expression,old_val,"
+                         "new_val,feat_id) VALUES (?,?,?,?,?,?,?,?)",
+            (path, m, e.get("kind"), e.get("name"), e.get("expression"), e.get("old_val"),
+             e.get("new_val"), e.get("feat_id")))
+    mp = boxes.get("mass_props") or {}
+    for k, v in mp.items():
+        try:
+            put("mass_props", "INSERT INTO mass_props(path,model,name,value) VALUES (?,?,?,?)",
+                (path, m, str(k), float(v)))
+        except (TypeError, ValueError):        # noqa: BLE001 — REAL только для чисел
+            continue
+    # «НЕ ИЗУЧЕНО» — одна строка на файл (V160/V188: закон «в файлах мусора НЕТ»)
+    _uf = boxes.get("unknown_fields") or {}
+    if _uf:
+        try:
+            _payload = _json.dumps(_uf, ensure_ascii=False, sort_keys=True)
+        except Exception:
+            _payload = ""
+        if len(_payload) > UF_FIELD_MAX:
+            _payload = _payload[:UF_FIELD_MAX] + "…(обрезано V188)"
+        con.execute("INSERT INTO unknown_fields(path,model,name,count) VALUES (?,?,?,?)",
+                    (path, _payload, "__ALL__", len(_uf)))
+        n += 1
+    for mx in boxes.get("matrices") or []:
+        put("matrices", "INSERT INTO matrices(path,model,field,dims,vals) VALUES (?,?,?,?,?)",
+            (path, m, mx.get("field"), _json.dumps(mx.get("dims")),
+             _json.dumps(mx.get("values"))))
+    for _tb, (_sql, _rws) in buf.items():
+        if _rws:
+            con.executemany(_sql, _rws)
+        n += len(_rws)
     return n
 
 
@@ -1839,6 +1868,217 @@ def ensure_regen_status(path, model, con=None, db=None):
     return state
 
 
+def _w_structure(con, path, boxes, ctx):
+    """structure-слой (V265, TЗ Wave 3, п.2): changes · derived · props · family ·
+    components · drawing · links (plm_tree/mentions/asm_comp/dwg/mfg/family-связи).
+    Перенесено из `engine.do_scan` (законы V137/V139/V154/V160.4/V160.6/V188/V193/V196 —
+    там же); сравнение с картой БД в RAM (`ctx.prev`, norm_path); при `full=True`
+    в `changes` НЕ пишем."""
+    import json as _json
+    pp = path_parts(path)
+    s = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
+    fname = os.path.basename(path)
+    raw = boxes.get("_raw")
+    lk = boxes.get("links") or {}
+    mm = boxes.get("master_mat") or {}
+    snap = boxes.get("snapshots") or {}
+    # объём — сумма по телам; материал — мусор-имена схемы ОТБРАСЫВАЕМ (сверка 03.11.2026)
+    vol = 0.0
+    for b in boxes.get("bodies") or []:
+        v = b.get("volume")
+        if v:
+            vol += float(v)
+    material = ""
+    for cand in (mm.get("current_material"), mm.get("master_name"), mm.get("reported_name")):
+        if not _is_junk_material(cand):
+            material = cand.strip()
+            break
+    if not material:
+        for cm in (mm.get("materials") or []):
+            nm = (cm.get("name") or "").strip()
+            if not cm.get("system") and not _is_junk_material(nm):
+                material = nm
+                break
+    try:
+        role = _CR.role(raw, frozenset(), fname) if raw else ""
+    except Exception:                        # noqa: BLE001
+        role = ""
+    try:
+        h = _CR.last_hist(raw) or ("", "", "")
+    except Exception:                        # noqa: BLE001
+        h = ("", "", "")
+    n = 0
+    # ── CHANGES (журнал): сравнение с prev из БД; при full=True НЕ пишем (V160.6) ──
+    old = ctx["prev"].get(os.path.normcase(path))
+    kind = "new" if old is None else "mod"
+    ctx["last_kind"] = kind
+    if not ctx["full"] and ctx.get("changed_now"):
+        who_rec = (h[1] or "").strip()
+        if not who_rec or who_rec.upper() in ("USER", "ADMIN", "?"):
+            who_rec = _machine_name()        # V110: имя машины, сделавшей запись
+        rev = h[0] or snap.get("rev") or ""
+        if old:
+            diffs = []
+            if abs(float(old[1] or 0) - vol) >= 0.5:
+                diffs.append("объём %d→%d" % (old[1] or 0, vol))
+            for _kn, _nv, _ix in (("material", material, 2), ("name", snap.get("name") or "", 3),
+                                  ("designation", snap.get("designation") or "", 4),
+                                  ("rev", rev, 5), ("author", h[1] or snap.get("user") or "", 6),
+                                  ("revdate", h[2] or snap.get("ts") or "", 7), ("role", role, 8)):
+                a, b2 = old[_ix] or "", _nv
+                if str(a) != str(b2):
+                    diffs.append("%s: %s→%s" % (_kn, a or "-", b2 or "-"))
+            if diffs:
+                con.execute("INSERT INTO changes (item,rev,kind,descr,who,ts) VALUES (?,?,?,?,?,?)",
+                            (path, rev, "modify", "; ".join(diffs), who_rec, ctx["now"]))
+                n += 1
+        else:
+            con.execute("INSERT INTO changes (item,rev,kind,descr,who,ts) VALUES (?,?,?,?,?,?)",
+                        (path, rev, "new", "первая запись паспорта", who_rec, ctx["now"]))
+            n += 1
+    # ── DERIVED: ВСЕ родители наследования (MERGE_BASE_PART + ref_part_tab) + копия ──
+    dall = [(d, "наследование") for d in (lk.get("derived") or [])]
+    if dall or lk.get("copy_from"):
+        if s not in ctx["seen_der"]:
+            con.execute("DELETE FROM derived WHERE child=? AND source='plm_tree'", (s,))
+            ctx["seen_der"].add(s)
+        rr = []
+        for b2, k2 in list(dall) + [(lk.get("copy_from") or "", "копия")]:
+            if not b2:
+                continue
+            bb = _stem3(b2)
+            if bb.lower() == s.lower():
+                continue                     # «скопирована от себя» — не связь (V188)
+            dk = (s, bb, k2)
+            if dk not in ctx["seen_derp"]:
+                ctx["seen_derp"].add(dk)
+                rr.append((s, bb, k2, "plm_tree"))
+        if rr:
+            con.executemany("INSERT INTO derived (child,base,kind,source) VALUES (?,?,?,?)", rr)
+            n += len(rr)
+    # ── PROPS: наследование свойства (V139: граф по каналу prop НЕ строим) ──
+    props_all = boxes.get("props") or boxes.get("props_all") or []
+    if props_all:
+        if s not in ctx["seen_prop"]:
+            con.execute("DELETE FROM props WHERE child=? AND source='plm_tree'", (s,))
+            ctx["seen_prop"].add(s)
+        rr = []
+        for pname2, pval in props_all:
+            if not pname2 or pname2.upper() == s.upper():
+                continue
+            pk = (s, pname2, pval)
+            if pk not in ctx["seen_propp"]:
+                ctx["seen_propp"].add(pk)
+                rr.append((s, pname2, pval, "plm_tree"))
+        if rr:
+            con.executemany("INSERT INTO props (child,prop,value,source) VALUES (?,?,?,?)", rr)
+            n += len(rr)
+    # ── LINKS (V160.4/V188/V193/V196) ──
+    if s not in ctx["seen_models"]:
+        con.execute("DELETE FROM links WHERE parent=? AND source='plm_tree'", (s,))
+        con.execute("DELETE FROM links WHERE parent=? AND source='mentions'", (s,))
+        ctx["seen_models"].add(s)
+    refs = {}
+    for c in (lk.get("components") or []):
+        refs[c.get("name")] = c.get("count", 1)
+    for nm in (lk.get("model_names") or []) + (lk.get("ref_models") or []):
+        nm = (nm or "").strip()
+        if nm and nm not in refs:
+            refs[nm] = 1
+    is_asm = ".asm" in path.lower()
+    rows = []
+    if is_asm:
+        for child, qty in refs.items():
+            cc = _CR.canon_model(child)
+            if not cc or cc == s or (s, cc) in ctx["seen_links"]:
+                continue
+            ctx["seen_links"].add((s, cc))
+            rows.append((s, cc, qty, "plm_tree", "состав"))
+    elif bool(cfg("write_mentions", True)):
+        for child, qty in refs.items():
+            if str(child).upper() in _NOT_PARENTS:
+                continue                     # шаблоны в mentions НЕ пишем (28.10.2026)
+            cc = _CR.canon_model(child)
+            if not cc or cc == s or (s, cc) in ctx["seen_links"]:
+                continue
+            ctx["seen_links"].add((s, cc))
+            rows.append((s, cc, qty, "mentions", "упоминание"))
+    for c in (lk.get("components") or []):
+        cc = _CR.canon_model(c.get("name") or "")
+        if not cc or cc == s or (s, cc) in ctx["seen_links"]:
+            continue
+        ctx["seen_links"].add((s, cc))
+        rows.append((s, cc, int(c.get("count") or 1), "asm_comp", "состав"))
+    _dwg = [x for x in (lk.get("model_names") or []) if x]
+    _mfg = [x for x in (lk.get("ref_models") or []) if x]
+    if _dwg or _mfg:
+        con.execute("DELETE FROM links WHERE parent=? AND source IN ('dwg','mfg')", (s,))
+        for _ch in _dwg:
+            cc = _CR.canon_model(_ch)
+            if cc and cc != s and (s, cc) not in ctx["seen_links"]:
+                ctx["seen_links"].add((s, cc))
+                rows.append((s, cc, 1, "dwg", "чертёж"))
+        for _ch in _mfg:
+            cc = _CR.canon_model(_ch)
+            if cc and cc != s and (s, cc) not in ctx["seen_links"]:
+                ctx["seen_links"].add((s, cc))
+                rows.append((s, cc, 1, "mfg", "мануфактуринг"))
+    # V135: чертёж старых баз — asm_comp у чертежа быть не должно
+    if _is_drawing_file(path):
+        con.execute("DELETE FROM links WHERE parent=? AND source IN ('asm_comp','plm_tree')", (s,))
+    if rows:
+        con.executemany("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
+                        rows)
+        n += len(rows)
+    # ── COMPONENTS · DRAWING (по path) ──
+    _clean_w(con, ("components", "drawing"), path, fname)
+    for c in (lk.get("components") or []):
+        con.execute("INSERT INTO components(path,model,comp,count,kind) VALUES (?,?,?,?,?)",
+                    (path, s, c.get("name"), c.get("count"), "model_ref"))
+        n += 1
+    dr = boxes.get("drawing") or {}
+    if dr and pp["ext"] == "drw":            # ТОЛЬКО для чертежей!
+        con.execute("INSERT OR REPLACE INTO drawing"
+                    "(path,model,source_models,states,uniq_name,sheet_size) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (path, s, _json.dumps(dr.get("source_models")),
+                     _json.dumps(dr.get("states")), dr.get("uniq_name"),
+                     dr.get("sheet_size")))
+        n += 1
+    # ── FAMILY (V125/V127/V135) + связи family→links ──
+    fam = boxes.get("family") or []
+    con.execute("DELETE FROM family WHERE generic=?", (s,))
+    if _is_drawing_file(path):
+        con.execute("DELETE FROM links WHERE parent=? AND source='family'", (s,))
+        fam = []
+    _seen_fam = set()
+    fam_rows = []
+    for _item in fam:
+        if isinstance(_item, (tuple, list)):
+            _inst, _par = _item[0], (_item[1] if len(_item) > 1 else s)
+        else:
+            _inst, _par = _item, s
+        _inst_s = _stem3(_inst) or _inst
+        _fk = ((_par or s or "").upper(), (str(_inst_s) or "").upper())
+        if _fk in _seen_fam:
+            continue
+        _seen_fam.add(_fk)
+        fam_rows.append((_par or s, _inst_s, "", "plm_tree"))
+    if fam_rows:
+        con.executemany("INSERT INTO family (generic,instance,params,source) VALUES (?,?,?,?)",
+                        fam_rows)
+        n += len(fam_rows)
+        con.execute("DELETE FROM links WHERE parent=? AND source='family'", (s,))
+        for _fk in _seen_fam:
+            _inst = _fk[1]
+            if _is_copy_file(str(_inst)) or _is_copy_file(path) or str(_inst).upper() in _NOT_PARENTS:
+                continue
+            con.execute("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
+                        (s, _inst, 1, "family", "исполнение"))
+            n += 1
+    return n
+
+
 def write_folder(folder, limit=100):
     """Прочитать папку сканером → записать в ЧЕРНОВИК."""
     S = sys.modules[__name__]           # ЭТАП 1: раньше был `import scanner_plm` (сам себя)
@@ -1865,12 +2105,280 @@ def write_folder(folder, limit=100):
         dt = time.perf_counter() - t0
     finally:
         con.close()
+        # 🔴 V265: самоочистка — создал черновик (open_draft), тут и удаляем (+ sidecar -wal/-shm).
+        # PLM_KEEP_DRAFT=1 — остаётся; удаление только внутри tmp_dir()/песочницы.
+        plm_home.remove_tmp(draft)
     return draft, {"files": ok, "rows": rows, "sec": round(dt, 2)}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # ЧАСТЬ C. ДЕМО-ЗАМЕР (только ручной запуск: python plm_scanner.py)
 # ═══════════════════════════════════════════════════════════════════════════
+def _w_media(con, path, boxes, ctx):
+    """media-слой (V225): только байты, уже прочитанные сканером (§96.1)."""
+    pp = path_parts(path)
+    m = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
+    _clean_w(con, ("media",), path, os.path.basename(path))
+    rows = []
+    for rec in boxes.get("media") or []:
+        bts = rec.get("bytes") or b""
+        if not bts:
+            continue
+        rows.append((path, m, rec.get("fmt"), bts, len(bts),
+                     hashlib.sha256(bts).hexdigest(),
+                     time.strftime("%Y-%m-%dT%H:%M:%S")))
+    if rows:
+        con.executemany("INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,"
+                        "size,sha,ts) VALUES (?,?,?,?,?,?,?)", rows)
+    return len(rows)
+
+
+def _w_mesh(con, path, boxes, ctx):
+    """mesh-слой (V247): автономная 3D-ячейка (sidecar .wrl/.obj/.stl или байтовый
+    набросок), свежесть по sha256/mtime источника. Возвращает число записей."""
+    pp = path_parts(path)
+    m = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
+    try:
+        import mesh_builder as _MB
+        row, _fresh = _MB.store_scan_mesh(con, path, m, commit=False)
+        return 1 if row else 0
+    except Exception as e:                        # noqa: BLE001
+        print("  ОШИБКА mesh_blobs: %s | %s" % (e, os.path.basename(path)))
+        return 0
+
+
+_LAYER_WRITE = {"core": _w_core, "params": _w_params, "structure": _w_structure,
+                "cad_deep": _w_cad_deep, "media": _w_media, "mesh": _w_mesh}
+
+
+def scan_write_file(con, path, boxes, ctx):
+    """Полный скан-файл через диспетчер слоёв; возвращает kind ('new'/'mod') для
+    счётчиков `engine.do_scan` (`ctx.last_kind`)."""
+    write_item(con, path, boxes, ctx)
+    return ctx["last_kind"]
+
+
+# Те же модельные расширения, что у `path_parts` (один факт — один дом, ссылка там).
+# 🔴 V265 (песочный тест V265 поймал): `path_parts` возвращает `ext` БЕЗ точки
+# (`ext = e.lstrip(".")`) — поэтому список тоже БЕЗ точек, иначе фильтр пуст.
+_MODEL_EXTS = ("prt", "asm", "drw", "mfg", "frm", "lay", "sec", "m_p",
+               "tph", "xpr", "crc", "neu", "idx", "stk", "dsn", "mrd", "pdf")
+
+
+def _under_excl(p, ex):
+    pl = (p or "").lower()
+    return any(pl == k or pl.startswith(k + "\\") for k in ex)
+
+
+def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
+               max_mb=64, keep=False):
+    """V265 (Wave 3, п.3 ТЗ): УМНЫЙ СКАН в рабочую копию БД (черновик `open_draft`;
+    публикация `_publish` НЕ трогается). Обход — только `os.scandir`/stat, сверка с
+    картой БД в RAM (`db_state[norm_path]`): изменённый файл или полный скан — все
+    активные слои; неизменённый, но слой пуст в БД — файл читается в RAM и дописывается
+    только недостающий слой; для файлов без картинок/мешей — маркер отсутствия в `meta`
+    (`nomedia:`/`nomesh:`), чтобы не перечитывать вхолостую. Батч ~`batch` файлов —
+    одна транзакция (executemany писателей). `keep=True` — черновик не удалять
+    (песочный тест читает результаты); иначе самоочистка `plm_home.remove_tmp`."""
+    con, draft = open_draft(db)
+    ctx = build_scan_ctx(con, full=bool(cfg("full", False)) if full is None else full,
+                         layers=layers)
+    db_state = {}
+    orig = {}                      # 🔴 V265 (тест p5): DELETE по path — нужна ОРИГИНАЛЬНАЯ
+    for r in con.execute("SELECT path,size,mtime FROM snapshots"):
+        db_state[os.path.normcase(r[0])] = [r[1], r[2]]   # регистр, а normcase-ключ
+        orig[os.path.normcase(r[0])] = r[0]
+    has_path = {}
+    for name, tables in SCAN_LAYERS.items():
+        for t in tables:
+            try:
+                for (p,) in con.execute("SELECT DISTINCT path FROM [%s]" % t):
+                    has_path.setdefault(os.path.normcase(p), set()).add(name)
+            except sqlite3.Error:
+                pass
+    has_model = {}
+    for tbl, col in (("links", "parent"), ("derived", "child"), ("props", "child"),
+                     ("family", "generic")):
+        try:
+            for (v,) in con.execute("SELECT DISTINCT %s FROM %s" % (col, tbl)):
+                has_model.setdefault(str(v or "").upper(), set()).add("structure")
+        except sqlite3.Error as e:
+            _LOG.emit("scanner", "ERROR", "has_model", 0, False, str(e))
+    markers = {}
+    try:
+        markers = {r[0]: r[1] for r in con.execute("SELECT k,v FROM meta WHERE k LIKE 'no%'")}
+    except sqlite3.Error:
+        pass
+    ex = [str(x).replace("/", "\\").rstrip("\\").lower() for x in (exclude or []) if str(x).strip()]
+    files = []
+    stack = [folder]
+    while stack:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        if e.is_file():
+                            if path_parts(e.name)["ext"] in _MODEL_EXTS:
+                                files.append(e.path)
+                        elif e.is_dir():
+                            stack.append(e.path)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    stats = {"files": len(files), "seen": 0, "changed": 0, "topup": 0,
+             "skipped": 0, "gone": 0, "batches": 0, "rows": 0}
+    seen = set()
+    batch_n = 0
+    for p in files:
+        if ex and _under_excl(p, ex):
+            continue
+        lp = os.path.normcase(p)
+        seen.add(lp)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        rec = db_state.get(lp)
+        changed = (rec is None or ctx["full"]
+                   or int(rec[0] or 0) != st.st_size
+                   or abs(float(rec[1] or 0) - st.st_mtime) >= 1e-3)   # допуск V217-E
+        miss = set()
+        if not changed:
+            h = has_path.get(lp, set())
+            ms = str(model_of(p) or "").upper()
+            for lay in ctx["layers"]:
+                if lay == "structure":
+                    if "structure" not in h and "structure" not in has_model.get(ms, set()):
+                        miss.add(lay)
+                elif lay not in h:
+                    miss.add(lay)
+            if "media" in miss and markers.get("nomedia:" + lp):
+                miss.discard("media")          # маркер: картинок нет — не перечитывать
+            if "mesh" in miss and markers.get("nomesh:" + lp):
+                miss.discard("mesh")
+            if not miss:
+                stats["skipped"] += 1
+                continue
+        try:
+            boxes = scan_item_new(p, FEATTYPE)
+        except Exception:                      # noqa: BLE001
+            continue
+        if not boxes:
+            continue
+        lay_set = ctx["layers"] if changed else miss
+        ctx["changed_now"] = bool(changed)      # V265: changes пишет только реально изменённый файл
+        if changed:
+            stats["changed"] += 1
+        else:
+            stats["topup"] += 1
+        for lay in lay_set:
+            r = _LAYER_WRITE[lay](con, p, boxes, ctx)
+            stats["rows"] += r
+            if lay == "media" and not r:
+                markers["nomedia:" + lp] = "1"
+                con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("nomedia:" + lp, "1"))
+            if lay == "mesh" and not r:
+                markers["nomesh:" + lp] = "1"
+                con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("nomesh:" + lp, "1"))
+            if lay == "structure":
+                has_model.setdefault(str(model_of(p) or "").upper(), set()).add("structure")
+            has_path.setdefault(lp, set()).add(lay)
+        if changed:
+            db_state[lp] = [st.st_size, st.st_mtime]
+        stats["seen"] += 1
+        batch_n += 1
+        if batch_n >= batch:                   # батч — одна транзакция
+            con.commit()
+            stats["batches"] += 1
+            batch_n = 0
+    if batch_n:
+        con.commit()
+        stats["batches"] += 1
+    # чистка пропавших — только по корню скана (чужую часть базы не трогаем, V176)
+    _root = os.path.abspath(folder).lower()
+    for lp in list(db_state):
+        if lp in seen or not lp.startswith(_root):
+            continue
+        try:
+            if os.path.isfile(lp):
+                continue
+        except Exception:                      # noqa: BLE001
+            continue
+        op = orig.get(lp, lp)                  # DELETE — по ОРИГИНАЛЬНОму path (регистр!)
+        for name, tables in SCAN_LAYERS.items():
+            for t in tables:
+                try:
+                    con.execute("DELETE FROM [%s] WHERE path=?" % t, (op,))
+                except sqlite3.Error:
+                    pass
+        con.execute("DELETE FROM meta WHERE k=?", ("nomedia:" + lp,))
+        con.execute("DELETE FROM meta WHERE k=?", ("nomesh:" + lp,))
+        stats["gone"] += 1
+    con.commit()
+    if not keep:
+        con.close()
+        plm_home.remove_tmp(draft)             # автозачистка черновика (V265) сохранена
+    return draft, stats
+
+
+def cleanup_gone(con, ctx, roots=None, exclude=None, seen=None):
+    """V265 (перенесено из `engine.do_scan`, V176): чистка исключённых папок и
+    пропавших файлов. Только по корням скана. Возвращает (purged_excl, gone)."""
+    purged_excl = 0
+    ex = [str(x).replace("/", "\\").rstrip("\\").lower() for x in (exclude or []) if str(x).strip()]
+    if ex:
+        try:
+            dead = [p for (p,) in con.execute("SELECT path FROM snapshots")
+                    if _under_excl(p, ex)]
+            if dead:
+                dead_stems = {_stem3(os.path.basename(p)) for p in dead}
+                for p in dead:
+                    con.execute("DELETE FROM snapshots WHERE path=?", (p,))
+                live = {mm2 for (mm2,) in con.execute("SELECT DISTINCT model FROM snapshots")}
+                gone_stems = [ss for ss in dead_stems if ss not in live]
+                if gone_stems:
+                    q = ",".join(["?"] * len(gone_stems))
+                    con.execute("DELETE FROM links WHERE parent IN (%s) OR child IN (%s)"
+                                % (q, q), tuple(gone_stems) * 2)
+                    con.execute("DELETE FROM derived WHERE child IN (%s) OR base IN (%s)"
+                                % (q, q), tuple(gone_stems) * 2)
+                purged_excl = len(dead)
+        except Exception as e:                 # noqa: BLE001
+            _LOG.emit("scanner", "ERROR", "cleanup_gone_excl", 0, False, str(e))
+    gone = 0
+    if seen is not None and not ctx["full"]:
+        try:
+            roots_norm = [os.path.normcase(os.path.abspath(r)) for r in (roots or [])]
+            found = {os.path.normcase(x) for x in seen}
+            dead = []
+            for row in ctx["prev"].values():
+                p = row[0]                     # 🔴 V265: ОРИГИНАЛЬНЫЙ path из строки
+                pl = os.path.normcase(p)
+                if pl in found:
+                    continue
+                if not any(pl.startswith(r + os.sep) or pl == r for r in roots_norm):
+                    continue
+                try:
+                    exists = os.path.isfile(p)
+                except Exception:              # noqa: BLE001
+                    exists = True              # не смогли проверить — НЕ трогаем
+                if not exists:
+                    dead.append(p)
+            for p in dead:
+                for name, tables in SCAN_LAYERS.items():
+                    for t in tables:
+                        try:
+                            con.execute("DELETE FROM [%s] WHERE path=?" % t, (p,))
+                        except sqlite3.Error:
+                            pass
+                gone += 1
+        except Exception as e:                 # noqa: BLE001
+            _LOG.emit("scanner", "ERROR", "cleanup_gone_dead", 0, False, str(e))
+    return purged_excl, gone
+
+
 if __name__ == "__main__":
     import plm_settings as _ps
     root = sys.argv[1] if len(sys.argv) > 1 else (_ps.scan_roots_of(_ps.load_settings_file()) or [""])[0]

@@ -24,8 +24,9 @@ HOME = Path(__file__).resolve().parent            # V242 (Этап 2): прое�
 AGENT = Path(os.environ.get("AGENT_DIR") or (HOME.parent / "agent"))   # дом Агента — только для мостов
 SCHED_FILE = HOME / "data" / "plm_schedule.json"
 PLM = HOME
-DB = PLM / "db" / "plm_reader.db"
 import plm_logger as _LOG                          # V242: журнал по подслоям (подслой scheduler)
+import engine as _ENG                              # спека 2.0 (ЧАСТЬ V, п.2): активная база — один дом
+DB = Path(_ENG.active_db())                        # было: локальный литерал `PLM / "db" / "plm_reader.db"`
 TASKS = ("scan", "build_links", "graph_build", "db_worker", "auto_maintain", "doctor")
 _LOCK = threading.Lock()
 _TICK = {"thread": None, "last": ""}
@@ -33,8 +34,9 @@ _TICK = {"thread": None, "last": ""}
 
 def _env():
     e = dict(os.environ)
+    # спека 2.0 (ЧАСТЬ V, п.2): `DB` = `engine.active_db()`, поэтому `PLM_DATA_DIR` ведёт
+    # к той же активной базе; принудительного `PLM_DB` (был локальный литерал) больше нет.
     e["PLM_DATA_DIR"] = str(DB.parent)
-    e["PLM_DB"] = str(DB)
     return e
 
 

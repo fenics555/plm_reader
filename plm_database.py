@@ -1815,12 +1815,14 @@ def cmd_selftest():
 
         names = set(r[0] for r in _rows(
             "SELECT name FROM sqlite_master WHERE type='table'"))
+        counter = len([n for n in names if not n.startswith("sqlite_")])  # 🔴 V265: системные (`sqlite_sequence`) — не таблицы эталона
         missing = sorted(set(SCHEMA) - names)
         if missing:
             problems.append("SCHEMA: таблицы эталона не созданы (%d): %s"
                             % (len(missing), ", ".join(missing)))
-        if len(SCHEMA) != 33:
-            problems.append("SCHEMA: ожидалось %d таблиц, в эталоне %d" % (33, len(SCHEMA)))
+        if len(SCHEMA) != counter:
+            # 🔴 V265: вместо хардкода `!= 33` (устарел: фактически 36) — сверка со счётчиком таблиц.
+            problems.append("SCHEMA: эталон %d таблиц, по счётчику %d" % (len(SCHEMA), counter))
         if "file_name" not in SCHEMA.get("snapshots", []):
             problems.append("SCHEMA.snapshots: нет колонки file_name (шум EXTRA_COLUMN вернётся)")
 

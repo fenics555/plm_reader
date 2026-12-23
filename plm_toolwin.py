@@ -616,7 +616,13 @@ def run_gui():
         show_paths()
 
     def open_paths():
-        PathsWindow(root, settings, tk, ttk, filedialog, on_save=pull_paths)
+        # V266 (wave 2, P9): настройки живут во вкладке «⚙ Настройки» — кнопка ведёт туда
+        # и раскрывает группу ПУТИ. PathsWindow остаётся совместимым шимом (старый механизм).
+        try:
+            nb.select(tab_settings)
+            _sgonly("ПУТИ")
+        except Exception:
+            PathsWindow(root, settings, tk, ttk, filedialog, on_save=pull_paths)
 
     btn_paths = ttk.Button(spath, text="⚙ НАСТРОЙКИ…", command=open_paths, width=26)
     btn_paths.grid(row=0, column=0, sticky="w")
@@ -674,6 +680,9 @@ def run_gui():
     b_purge_run = ttk.Button(grp_purge, text="Purge: в бэкап…", width=20,
                              command=lambda: purge_run())
     b_purge_run.pack(anchor="w", pady=1)
+    b_purge_rb = ttk.Button(grp_purge, text="Purge: откатить…", width=20,
+                            command=lambda: purge_rollback())
+    b_purge_rb.pack(anchor="w", pady=1)
 
     def _auto_changed():
         try:
@@ -685,6 +694,23 @@ def run_gui():
     var_auto = tk.BooleanVar(value=settings.get("auto_refresh", True))
     ttk.Checkbutton(grp_show, text="автообновление", variable=var_auto,
                     command=_auto_changed).pack(anchor="w", pady=(4, 0))
+
+    def sync_left():
+        """V266 (P9): единый источник правды — `settings`. Вкладка «⚙ Настройки»
+        после сохранения обновляет этим левые дубли (e_depth/e_max/e_keep/sp_limit/галки)."""
+        try:
+            e_depth.delete(0, "end")
+            e_depth.insert(0, str(settings.get("depth", 0)))
+            e_max.delete(0, "end")
+            e_max.insert(0, str(settings.get("max_size_mb", 8)))
+            e_keep.delete(0, "end")
+            e_keep.insert(0, str(settings.get("purge_keep", 2)))
+            sp_limit.set(str(settings.get("show_limit", 50000)))
+            var_rec.set(bool(settings.get("recurse", True)))
+            var_lat.set(bool(settings.get("latest_only", True)))
+            var_auto.set(bool(settings.get("auto_refresh", True)))
+        except Exception as e:
+            log_line("sync_left: не обновлены левые дубли (%s)" % e)
     # 🔴🔴 V161 (владелец: «кнопка должна только запускать скан, а как читать/перечитывать —
     # это настройки, не кнопка»). БЫЛО: галочка «перечитать всё» (`var_full`) стояла в панели
     # ПОКАЗА и ЧИТАЛАСЬ кнопкой «Сканировать» ПРИ КАЖДОМ нажатии. Оставленная нажатой, она
@@ -2129,6 +2155,59 @@ def run_gui():
 
         threading.Thread(target=work, daemon=True).start()
         lbl.config(text="Purge: переношу лишние версии в бэкап…")
+
+    def purge_rollback():
+        """V265 (фикс P13): откат Purge строго по сохранённому плану (engine.rollback_purge).
+        План — последний в плановой папке, или план_id вводом; подтверждение — обязательно."""
+        from tkinter import messagebox as mb, simpledialog
+        folder = purge_folder()
+        if not folder or not os.path.isdir(folder):
+            lbl.config(text="Purge откат: выбери существующую папку (кнопка «⚙ НАСТРОЙКИ…»)")
+            return
+        try:
+            user_bdir = (settings.get("purge_backup_dir") or "").strip()
+        except Exception:
+            user_bdir = ""
+        bdir = user_bdir or os.path.join(folder, "_purge_backup")
+        # план лежит в папке `_purge_backup`, а не в dated-подпапке исполнения — как в engine
+        base = bdir if os.path.basename(bdir) == "_purge_backup" else \
+            (os.path.dirname(bdir) if os.path.basename(os.path.dirname(bdir)) == "_purge_backup" else bdir)
+        pid = ""
+        try:
+            plans = sorted((f for f in os.listdir(base)
+                            if f.startswith("plan_") and f.endswith(".json")),
+                           key=lambda f: os.path.getmtime(os.path.join(base, f)))
+            if plans:
+                pid = plans[-1][5:-5]
+        except Exception as e:
+            log_line("purge rollback: плановая папка не прочитана (%s)" % e)
+        pid = simpledialog.askstring("Purge откат",
+                                     "plan_id (пусто = последний: %s)" % (pid or "—"),
+                                     parent=root) or pid
+        if not pid:
+            lbl.config(text="Purge откат: планов нет в %s" % base)
+            return
+        if not mb.askyesno("Purge откат",
+                           "Откатить план %s?\nФайлы вернутся из бэкапа СТРОГО по плану; "
+                           "занятые оригиналы будут пропущены.\nПлановая папка: %s" % (pid, base)):
+            lbl.config(text="Purge откат: отменено")
+            return
+        try:
+            rep = eng.rollback_purge(pid, dry=False, backup_dir=base)
+        except Exception as e:
+            log_line("purge rollback: ОШИБКА (%s)" % e)
+            lbl.config(text="Purge откат: ОШИБКА: %s" % e)
+            return
+        out = ("план %s — записей %d, восстановлено %d, пропущено %d, за %.1f с\nфайл плана: %s"
+               % (rep["plan_id"], rep["записей"], len(rep["восстановлено"]),
+                  len(rep["пропущено_с_причиной"]), rep["seconds"], rep["plan_file"]))
+        if rep["пропущено_с_причиной"]:
+            out += "\nпропущено: " + "; ".join(rep["пропущено_с_причиной"][:20])
+        log_line("purge rollback: план %s — восстановлено %d, пропущено %d"
+                 % (pid, len(rep["восстановлено"]), len(rep["пропущено_с_причиной"])))
+        head = "Purge откат: %s" % out.split("\n")[0]
+        lbl.config(text=head)
+        _text_window("Purge: откат по плану — результат", head, out, base)
 
     def _lout(text):
         """Окно вывода кнопок вкладки «Дерево» — перенесено в «Дерево связей» (среднее окно убрано)."""
@@ -4704,6 +4783,192 @@ def run_gui():
                 _river_show()
         except Exception:
             pass
+
+    # ══ V266 (wave 2, P9): вкладка «⚙ Настройки» — аккордеон по группам SETTINGS_SPEC ══
+    tab_settings = ttk.Frame(nb, padding=4)
+    nb.add(tab_settings, text=" ⚙ Настройки ")
+    import plm_settings as _ps
+    s_order = ["ПУТИ", "СКАН", "РАСПИСАНИЕ", "ПОКАЗ", "СБОРКА", "ПРЕВЬЮ",
+               "ПАРАМЕТРЫ", "СТОЛБЦЫ", "БАЗА", "ЛОГ"]
+    s_canvas = tk.Canvas(tab_settings, highlightthickness=0, bg="#fbfbfb")
+    s_scroll = ttk.Scrollbar(tab_settings, orient="vertical", command=s_canvas.yview)
+    sbtns = ttk.Frame(tab_settings, padding=(4, 4))
+    sbtns.pack(side="bottom", fill="x")
+    s_scroll.pack(side="right", fill="y")
+    s_canvas.pack(side="left", fill="both", expand=True)
+    s_canvas.configure(yscrollcommand=s_scroll.set)
+    s_canvas.bind("<MouseWheel>", lambda ev: s_canvas.yview_scroll(
+        int(-1 * (ev.delta / 120)), "units"))
+    sbox = ttk.Frame(s_canvas, padding=6)
+    s_canvas.create_window((0, 0), window=sbox, anchor="nw")
+    sbox.bind("<Configure>", lambda e: s_canvas.configure(scrollregion=s_canvas.bbox("all")))
+    sgroups = {}
+    sget = {}
+
+    def _sstore(key):
+        return _ps.KEY_ALIAS.get(key, key)
+
+    def _sgopen(g, on):
+        hdr, cont, n = sgroups[g]
+        if on:
+            cont.pack(fill="x", pady=(0, 4))
+            hdr.config(text="📂 %s (%d параметров)" % (g, n))
+        else:
+            try:
+                cont.pack_forget()
+            except Exception:
+                pass
+            hdr.config(text="📁 %s (%d параметров)" % (g, n))
+
+    def _sgonly(g):
+        for g0 in sgroups:
+            _sgopen(g0, g0 == g)
+
+    def _sgclick(g):
+        if sgroups[g][1].winfo_ismapped():
+            for g0 in sgroups:
+                _sgopen(g0, False)
+        else:
+            _sgonly(g)
+
+    def _sfield(key, lab, typ, lo, hi, parent):
+        row = ttk.Frame(parent)
+        row.pack(fill="x", pady=1)
+        ttk.Label(row, text=lab, wraplength=280, justify="left").pack(side="left")
+        cur = settings.get(_sstore(key))
+        if typ == "list":
+            ents = []
+
+            def addent(v=""):
+                ln = ttk.Frame(parent)
+                ln.pack(fill="x")
+                e = ttk.Entry(ln, width=34)
+                e.insert(0, str(v or ""))
+                e.pack(side="left")
+                ttk.Button(ln, text="−", width=2,
+                           command=lambda ln=ln, e=e: (ln.destroy(), ents.remove(e))).pack(side="left")
+                ents.append(e)
+            ttk.Button(row, text="＋", width=2, command=lambda: addent("")).pack(side="left")
+            for v0 in (cur or []):
+                addent(v0)
+            sget[key] = lambda: [str(e.get()).strip() for e in ents if str(e.get()).strip()]
+            return
+        if typ == "special":
+            if key == "mirror_keep":
+                var = tk.StringVar(value=str(int(cur or 3)))
+                ttk.Spinbox(row, from_=1, to=50, width=4, textvariable=var).pack(side="left")
+                sget[key] = lambda: max(1, min(50, int(var.get() or 3)))
+            elif key == "mirror_full_only":
+                var = tk.BooleanVar(value=bool(True if cur is None else cur))
+                ttk.Checkbutton(row, text="зеркалить только после полного скана",
+                                variable=var).pack(side="left")
+                ttk.Button(row, text="Скопир. базу в зеркала сейчас",
+                           command=mirror_now).pack(side="left", padx=6)
+                sget[key] = lambda: bool(var.get())
+            elif key == "config_pro":
+                var = tk.StringVar(value=str(cur or ""))
+                ttk.Entry(row, width=26, textvariable=var).pack(side="left")
+                ttk.Button(row, text="файл…", width=6, command=lambda v=var:
+                           v.set(filedialog.askopenfilename() or v.get())).pack(side="left")
+                sget[key] = lambda: str(var.get()).strip()
+            elif key in ("db_dir", "purge_backup_dir"):
+                var = tk.StringVar(value=str(cur or ""))
+                ttk.Entry(row, width=26, textvariable=var).pack(side="left")
+                ttk.Button(row, text="папка…", width=7, command=lambda v=var:
+                           v.set(filedialog.askdirectory() or v.get())).pack(side="left")
+                sget[key] = lambda: str(var.get()).strip()
+            return
+        dflt = _ps.DEFAULT_SETTINGS.get(key, "")
+        if typ == "bool":
+            var = tk.BooleanVar(value=bool(cur if cur is not None else dflt))
+            ttk.Checkbutton(row, text="да", variable=var).pack(side="left")
+            sget[key] = lambda: bool(var.get())
+            return
+        var = tk.StringVar(value=str(cur if cur not in (None, "") else dflt))
+        if typ == "choice":
+            ttk.Combobox(row, width=12, values=list(lo or []), textvariable=var).pack(side="left")
+            sget[key] = lambda: str(var.get()).strip()
+        elif typ == "int":
+            ttk.Spinbox(row, from_=int(lo or 0), to=int(hi or 10 ** 9), width=8,
+                        textvariable=var).pack(side="left")
+            sget[key] = lambda: max(int(lo or 0), min(int(hi or 10 ** 9), int(var.get() or lo or 0)))
+        elif typ == "float":
+            ttk.Entry(row, width=10, textvariable=var).pack(side="left")
+            sget[key] = lambda: float(var.get() or 0)
+        else:
+            ttk.Entry(row, width=26, textvariable=var).pack(side="left")
+            sget[key] = lambda: str(var.get()).strip()
+
+    def mirror_now():
+        # тот же путь, что в plm_paths_window.copy_now: engine.mirror_published(active_db())
+        import engine as _e
+        try:
+            settings_apply()
+            src = _e.active_db()
+            if not os.path.isfile(src):
+                messagebox.showinfo("Зеркала", "нечего копировать: базы ещё нет")
+                return
+            done = _e.mirror_published(src)
+            messagebox.showinfo("Зеркала", ("скопировано в %d зеркал" % len(done)) if done
+                                else "зеркала не заданы (группа ПУТИ)")
+        except Exception as ex:
+            messagebox.showwarning("Зеркала", "не удалось: %s" % ex)
+
+    def settings_apply():
+        for key, get in sget.items():
+            try:
+                v = get()
+            except Exception:
+                continue
+            ent = _ps.spec_entry(key)
+            typ = ent[3] if ent else None
+            if typ == "int" and not isinstance(v, int):
+                try:
+                    v = int(v)
+                except (TypeError, ValueError):
+                    continue
+            if isinstance(v, str) and key in _ps.PATH_KEYS:
+                v = _ps.norm_path(v)
+            settings[_sstore(key)] = v
+        if not save_settings_file(settings):
+            messagebox.showwarning("Настройки", "не сохранено (смотри лог)")
+            return
+        try:
+            sync_left()
+            pull_paths()
+            redraw()
+        except Exception as e:
+            messagebox.showwarning("Настройки", "сохранено, но панели не обновились: %s" % e)
+
+    def settings_reset():
+        if not messagebox.askyesno("Сброс", "СБРОСИТЬ все настройки к умолчаниям?"):
+            return
+        settings.clear()
+        settings.update(dict(_ps.DEFAULT_SETTINGS))
+        _sbuild()
+        settings_apply()
+
+    def _sbuild():
+        for w in sbox.winfo_children():
+            w.destroy()
+        sgroups.clear()
+        sget.clear()
+        for g in s_order:
+            n = sum(1 for it in _ps.SETTINGS_SPEC if it[0] == g)
+            hdr = ttk.Label(sbox, text="📁 %s (%d параметров)" % (g, n),
+                            font=("", 10, "bold"), cursor="hand2")
+            hdr.pack(fill="x", pady=(4, 0))
+            hdr.bind("<Button-1>", lambda ev, g=g: _sgclick(g))
+            cont = ttk.Frame(sbox)
+            sgroups[g] = (hdr, cont, n)
+            for (g0, key, lab, typ, lo, hi) in _ps.SETTINGS_SPEC:
+                if g0 == g:
+                    _sfield(key, lab, typ, lo, hi, cont)
+        _sgonly("ПУТИ")
+
+    ttk.Button(sbtns, text="Сохранить и применить", command=settings_apply).pack(side="left", padx=4)
+    ttk.Button(sbtns, text="Сбросить к умолчаниям", command=settings_reset).pack(side="left", padx=4)
+    _sbuild()
 
     nb.bind("<<NotebookTabChanged>>", on_tab)
 

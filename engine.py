@@ -83,6 +83,19 @@ def _settings_once(settings=None):
     return _SETTINGS_CACHE
 
 
+def _num_setting(key, settings=None):
+    """З1 (спека 2.0, п.5): числовая настройка из ЕДИНОГО дома DEFAULT_SETTINGS — не магическое число.
+
+    Значение берётся из фактических настроек; при пустом ключе — умолчание DEFAULT_SETTINGS."""
+    import plm_settings
+    s = _settings_once(settings)
+    v = (s or {}).get(key, plm_settings.DEFAULT_SETTINGS.get(key))
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float(plm_settings.DEFAULT_SETTINGS.get(key, 0))
+
+
 def scan_config(settings=None):
     """Корни и исключения ИЗ НАСТРОЕК окна — чтобы CLI и окно сканировали ОДНО И ТО ЖЕ.
 
@@ -1081,7 +1094,8 @@ def save_media(raw, media_dir, want="all", mode="auto", limit=2):
 # Он читал файл и возвращал `it[...]`; заменён ЕДИНЫМ сканером `plm_scanner.scan_item_new`
 # (1 чтение + 1 проход + ящики) с адаптером `new_to_old`. Вызовов не было (проверено),
 # дублировать логику в двух местах ЗАПРЕЩЕНО (догма §85: одна правда).
-# Живой путь скана: `do_scan` → `plm_scanner.scan_item_new` → `new_to_old` + `write_item`.
+# Живой путь скана (V266, Wave 3): `do_scan` → `plm_scanner.scan_item_new` →
+# `scan_write_file` (реестр слоёв `SCAN_LAYERS`); мост `new_to_old` убран (тесты не зовут).
 # --- ЕДИНЫЙ ЧИТАТЕЛЬ: своя вложенная копия creo_read (папка самодостаточна) ---
 import creo_read as _CR
 from plm_creo_parse import (creo_params, family_of, creo_history, creo_mass_props,  # noqa: F401
@@ -1303,9 +1317,36 @@ def _rotate(keep=3):
             pass
 
 
+def _writer_gate(ro):
+    """🔴 Спека 2.0 (ЧАСТЬ V, п.1, З2) — ГЕЙТ ПИСАТЕЛЯ `writer_gate`.
+
+    Соединение с записью (`ro=False`) разрешено только:
+      (а) легитимному контуру публикации — вызову изнутри `_publish`;
+      (б) тестовой песочнице — `PLM_SANDBOX=1`.
+    Чужой вызов — `sqlite3.OperationalError` (тот же класс ошибки, что у читалки с
+    `PRAGMA query_only`). Гейт включён, пока настройка `writer_gate` истинна (умолчание True)."""
+    if ro:
+        return
+    if not _setting("writer_gate", True):
+        return
+    if os.environ.get("PLM_SANDBOX") == "1":
+        return
+    fr = sys._getframe()
+    while fr:
+        if fr.f_code.co_name == "_publish":
+            return
+        fr = fr.f_back
+    log("writer_gate: ОТКАЗ — ro=False вне контура публикации и вне песочницы")
+    raise sqlite3.OperationalError(
+        "writer_gate: соединение с записью (ro=False) запрещено вне легитимного контура. "
+        "Разрешено: публикация (_publish) или песочница (PLM_SANDBOX=1). "
+        "Отключить гейт — настройка writer_gate=false (дом: DEFAULT_SETTINGS).")
+
+
 def connect(ro=False, db=None):
     """Соединение с базой. ro=True — ТОЛЬКО ЧТЕНИЕ (PRAGMA query_only): просмотрщик ничего не пишет.
     db — путь базы (для черновика скана); по умолчанию боевая."""
+    _writer_gate(ro)                       # 🔴 З2 (спека 2.0 ЧАСТЬ V, п.1): гейт писателя — ДО подключения
     path = db or active_db()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     t0 = time.time()
@@ -1745,7 +1786,7 @@ def lock_status():
     except Exception:
         return False, ""
     ts = float(info.get("ts") or 0)
-    if time.time() - ts > LOCK_STALE_SEC:
+    if time.time() - ts > _num_setting("lock_stale_sec"):   # З1: порог из настроек (дом DEFAULT_SETTINGS)
         return False, ""                        # протух по времени — владелец, похоже, упал
     # V166: владелец ТОЙ ЖЕ машины, но процесс мёртв → замок фантомный, снимаем сразу.
     _mine_machine = (str(info.get("machine") or "").strip().lower()
@@ -1856,15 +1897,26 @@ def _rotate_backups(keep=BACKUP_KEEP):
         removed = 0
         # V199: ротируем ВСЕ семейства бэкапов (plm_reader_* и pre_*: pre_migrate/
         # pre_repair/pre_compact/pre_normalize) — раньше чистились лишь два, копились ГБ.
-        files = sorted(f for f in os.listdir(bdir)
-                       if f.endswith(".db") and
-                       (f.startswith("plm_reader_") or f.startswith("pre_")))
-        for old in files[:max(0, len(files) - keep)]:
+        # З4 (спека 2.0, ЧАСТЬ V, п.3): маркер Z4-MTIME — порядок строго по mtime,
+        # удаление СЕМЕЙСТВОМ: основной .db вместе со своими sidecar -wal/-shm.
+        def _mt(f):
             try:
-                os.remove(os.path.join(bdir, old))
-                removed += 1
-            except Exception:
-                pass
+                return os.path.getmtime(os.path.join(bdir, f))
+            except OSError:
+                return 0.0
+        files = sorted((f for f in os.listdir(bdir)
+                        if f.endswith(".db") and
+                        (f.startswith("plm_reader_") or f.startswith("pre_"))),
+                       key=_mt)
+        for old in files[:max(0, len(files) - keep)]:
+            for victim in (old, old + "-wal", old + "-shm"):   # sidecar называется `<main>.db-wal`
+                try:
+                    vp = os.path.join(bdir, victim)
+                    if os.path.isfile(vp):
+                        os.remove(vp)
+                        removed += 1
+                except Exception:
+                    pass
         if removed:
             log("backup: удалено старых копий %d (plm_reader + pre_migrate), оставлено %d" % (removed, keep))
         return removed
@@ -1959,7 +2011,7 @@ def _publish(draft, to_mirror=True):
     return main_db
 
 
-def scan_to_base(roots, max_mb=8, limit=120, depth=None, progress_cb=None, stop_cb=None, full=False,
+def scan_to_base(roots, max_mb=None, limit=None, depth=None, progress_cb=None, stop_cb=None, full=False,
                  param_cfg=None, exclude=None, recurse=None, latest_only=None, remember=False,
                  walk_cb=None):
     """СКАН С ЗАЩИТОЙ: замок → скан в ЛОКАЛЬНЫЙ черновик → публикация (бэкап + подмена).
@@ -1978,6 +2030,11 @@ def scan_to_base(roots, max_mb=8, limit=120, depth=None, progress_cb=None, stop_
     Боевая база не меняется до успешного завершения; при любом сбое остаётся прежней.
     recurse/latest_only=None → берутся из settings\\settings.json (настройки работают и в CLI).
     """
+    # З1 (спека 2.0, п.5): пороги — из настроек, когда вызывающий не задал явно.
+    if max_mb is None:
+        max_mb = _num_setting("max_size_mb")
+    if limit is None:
+        limit = _num_setting("scan_limit")
     import shutil
     import tempfile
     import threading
@@ -2007,7 +2064,7 @@ def scan_to_base(roots, max_mb=8, limit=120, depth=None, progress_cb=None, stop_
             lock_heartbeat()
 
     threading.Thread(target=_hb, daemon=True).start()
-    draft = os.path.join(tempfile.gettempdir(), "plm_reader_draft_%d.db" % os.getpid())
+    draft = os.path.join(_H.tmp_dir(), "plm_reader_draft_%d.db" % os.getpid())  # 🔴 V265: дом временных файлов plm_home (не %TEMP% Creo)
     published = False
     try:
         src = active_db()
@@ -2137,17 +2194,17 @@ def scan_to_base(roots, max_mb=8, limit=120, depth=None, progress_cb=None, stop_
     finally:
         stop_hb.set()
         lock_release()
-        if published:
-            try:
-                if os.path.isfile(draft):
-                    os.remove(draft)
-            except Exception:
-                pass
+        if os.environ.get("PLM_KEEP_DRAFT") == "1":
+            log("draft kept (PLM_KEEP_DRAFT=1): %s" % draft)   # 🔴 V265: исключение самоочистки
+        elif published:
+            # 🔴 V265: самоочистка — scan_to_base создал черновик, тут удаляем (+ sidecar -wal/-shm),
+            # удаление только внутри tmp_dir()/песочницы.
+            _H.remove_tmp(draft)
         else:
             log("draft kept (publish failed): %s" % draft)   # скан не потерян
 
 
-def inventory(roots, max_mb=8, store=True, max_depth=None):
+def inventory(roots, max_mb=None, store=True, max_depth=None):
     """СТРОЕНИЕ СКЛАДА (быстро, секунды): папки/подпапки, файлы, модели — и сразу в базу `folders`.
 
     Считаем ТРИ разные вещи, чтобы цифры не путались (V35):
@@ -2155,6 +2212,8 @@ def inventory(roots, max_mb=8, store=True, max_depth=None):
       файлов — сколько файлов моделей (.prt/.asm/.drw и копии версий) ЛЕЖИТ на диске;
       изделий— сколько РАЗНЫХ моделей (без дублей версий .1/.2/...): имя без номера версии.
     """
+    if max_mb is None:
+        max_mb = _num_setting("max_size_mb")   # З1: порог из настроек, не магическое число
     t0 = time.time()
     rows, folders, files, models = [], 0, 0, 0
     seen_models = set()
@@ -2324,6 +2383,7 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
     ЗДЕСЬ, в своей области видимости (как и должно быть).
     """
     _cfg = _settings_json()               # V159: настройки В СВОЕЙ функции (не из чужой!)
+    import plm_scanner as _SN             # V266 (Wave 3): писатели слоёв — в сканере
     # V216: опция «сверять содержимое файлов при совпадении даты и размера» (по умолчанию выкл.).
     _verify_hash = bool(_cfg.get("scan_verify_hash", False))
     t0 = time.time()
@@ -2367,6 +2427,9 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
             except Exception:
                 _sha_store = {}
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # V266 (Wave 3): контекст скана для писателей слоёв plm_scanner (prev = карта БД
+        # в RAM по norm_path; дедup-множества слоёв; журнал `changes`).
+        ctx = _SN.build_scan_ctx(con, full=full, prev=prev, now=now)
         done = new = mod = skipped = 0
         new_iter = 0              # V217-D: из `new` — сколько файлов являются итерациями Creo (.1/.2/…)
         _iter_pruned = 0          # V217-A: отсечено итераций фильтром «только последние» (теперь ВСЕГДА 0)
@@ -2464,7 +2527,6 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
             n += 1
             seen_paths.add(path)              # V176: запомнили — этот путь скан видел
             _seen_stat[os.path.normcase(path)] = (size, mtime)   # V217-B: снимок для хвостового прохода
-            s = stem(os.path.basename(path))
             old = prev.get(os.path.normcase(path))       # V216: сверка по нормализованному пути
             _skip = (not full) and _scan_unchanged(old, size, mtime, ctime)
             if _skip and _verify_hash:
@@ -2503,19 +2565,23 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                 # Запись = 38 % времени и НЕ зависит от чтения ⇒ пока поток Б пишет файл N,
                 # главный поток уже РАЗБИРАЕТ файл N+1. Итог: время прогона ≈ max(разбор, запись).
                 # ⚠️ SQLite: у потока СВОЁ соединение (одно на поток — иначе «recursive use»).
-                import plm_scanner as _SN
                 _boxes = _SN.scan_item_new(path, getattr(_SN, "FEATTYPE", {}),
                                            pdes=(param_cfg or {}).get("pdes"),
                                            pname=(param_cfg or {}).get("pname"))
                 if _boxes is None:                  # файл не прочитан (пустой/большой)
                     raise IOError("plm_scanner: файл не прочитан")
-                it = _SN.new_to_old(path, _boxes)
+                # V266 (Wave 3): мост `new_to_old` убран — запись идёт писателями слоёв
+                # plm_scanner (`scan_write_file`): core/params/cad_deep/media + structure
+                # (changes/derived/props/family/links) с дедупом по `ctx`.
+                kind = None
                 if con is not None:
-                    _SN.write_item(con, path, _boxes)
+                    kind = _SN.scan_write_file(con, path, _boxes, ctx)
                 if _verify_hash and _boxes.get("_raw") is not None:
                     # V216: запомнить SHA-256 прочитанного файла (байты уже в руках — второй раз НЕ читаем).
                     try:
-                        _h = _hashlib_media.sha256(_boxes["_raw"]).hexdigest()
+                        # З1 (спека 2.0, п.4): второй путь пишет ТОТ ЖЕ канонический хеш
+                        # (нормализация CRLF->LF), а не сырой байт-хеш.
+                        _h = _sha256_norm(_boxes["_raw"])
                         _nk = os.path.normcase(path)
                         _sha_store["sha:" + _nk] = _h
                         con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("sha:" + _nk, _h))
@@ -2525,322 +2591,42 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                 n_err += 1
                 log("ERROR %s: %s" % (path, e))
                 continue
-            diffs = []
-            # 🔴🔴 V160.6 (владелец: «база раздулась до 48 ГБ, тесты ничего не стоят»):
-            # ПРИ `full=True` ЖУРНАЛ НЕ ПОПОЛНЯЕМ. ЗАМЕР: 5 полных сканов подряд дали
-            # `changes` 399 → 754 → 1109 → 1464 → 1819 (ровно +355 за прогон), потому что
-            # полный скан ПРИНУДИТЕЛЬНО перечитывает файлы и ЛЮБОЕ расхождение считает «правкой».
-            # Но это НЕ правка человека — это наш же повторный разбор. Журнал должен отражать
-            # изменение ФАЙЛА, а не факт перескана. При `full` идём веткой «без записи в журнал»
-            # (файл всё равно попадёт в `changes` при РЕАЛЬНОМ изменении на обычном скане).
-            if full:
-                # При полном скане: считаем файл прочитанным, но в `changes` НЕ пишем.
-                if old is None:
-                    new += 1
-                    if _VER_RE.match(os.path.basename(path)):
-                        new_iter += 1
-                else:
-                    mod += 1
-                diffs = None                     # сигнал «в `changes` не пишем»
-            # V110: ИМЯ КОМПЬЮТЕРА ОБЯЗАТЕЛЬНО. Автор из паспорта Creo часто пуст или служебный
-            # («USER», «ADMIN») — тогда владельцу непонятно, «кто». Подставляем машину, сделавшую
-            # запись: `COMPUTERNAME` (Windows) или hostname. Своё имя НЕ трогаем (реальные ZEH116,
-            # FENICS, GORSHKOV сохраняются).
-            who_rec = (it["author"] or "").strip()
-            if not who_rec or who_rec.upper() in ("USER", "ADMIN", "?"):
-                who_rec = _machine_name()
-            if diffs is not None and old:
-                if abs(float(old[1] or 0) - float(it["volume"] or 0)) >= 0.5:
-                    diffs.append("объём %d→%d" % (old[1] or 0, it["volume"] or 0))
-                for key, idx in (("material", 2), ("name", 3), ("designation", 4),
-                                 ("rev", 5), ("author", 6), ("revdate", 7), ("role", 8)):
-                    a, b = old[idx] or "", it[key]
-                    if str(a) != str(b):
-                        diffs.append("%s: %s→%s" % (key, a or "-", b or "-"))
-                if diffs:
-                    con.execute("INSERT INTO changes (item,rev,kind,descr,who,ts) VALUES (?,?,?,?,?,?)",
-                                (path, it["rev"], "modify", "; ".join(diffs), who_rec, now))
-            elif diffs is not None:
-                con.execute("INSERT INTO changes (item,rev,kind,descr,who,ts) VALUES (?,?,?,?,?,?)",
-                            (path, it["rev"], "new", "первая запись паспорта", who_rec, now))
-            # 🔴 V217-D: СЧЁТЧИКИ новых/изменённых для ОБЫЧНОГО скана. Раньше `new`/`mod`
-            # увеличивались ТОЛЬКО в ветке `full` — поэтому обычный скан в сводке всегда писал
-            # «новых 0, изменённых 0» (живой симптом владельца 17.11.2026), хотя файлы читались.
-            if diffs is not None:
-                if old is None:
-                    new += 1
-                    if _VER_RE.match(os.path.basename(path)):
-                        new_iter += 1
-                else:
-                    mod += 1
-            # ГЛАВНАЯ ГРАБЛЯ 27.10.2026 — ПОЧЕМУ «СКАН НЕ РАБОТАЛ» (владелец: «скан не работает»).
-            # Было `INSERT ... snapshots VALUES (17 знаков ?)` БЕЗ списка колонок. SQLite в такой
-            # форме требует значения для ВСЕХ колонок таблицы. А в боевой базе `snapshots` имеет
-            # 18 колонок: кто-то (НЕ наш код — в доме 0 вхождений слова `pdata`) добавил колонку
-            # `pdata` (склейка «имя | параметры», заполнена у 12 956 из 47 289 записей).
-            # Итог: `table snapshots has 18 columns but 17 values were supplied` → скан падал
-            # КАЖДЫЙ раз, черновик не публиковался, база не менялась.
-            # ТЕПЕРЬ пишем СПИСКОМ КОЛОНОК: скан работает и на базе с чужой колонкой, и без неё,
-            # а `pdata` не затирается (её значение остаётся как было — мы её не трогаем).
-            # 🔴 V160: снапшот пишет `plm_scanner.write_item` (одно место!) — здесь НЕ дублируем.
-            # Храним только `changes`/`derived`/`links`/`params` (их `write_item` не касается).
-            # 🔴 V137: пишем ВСЕ родители наследования (`derived_all`: MERGE_BASE_PART + ref_part_tab),
-            # а не только первого. Замер 28.10.2026: у `500-55-500-ящик-верх-форма.prt.1` — 5 родителей.
-            _dall = list(it.get("derived_all") or [])
-            if not _dall and (it.get("base") or ""):
-                _dall = [(it.get("base"), it.get("dkind", ""))]        # совместимость: старое поле
-            if _dall or it.get("copy_from"):        # изделие ← заготовка/отливка/зеркало/КОПИЯ
-                if s not in seen_der:               # у одного имени несколько файлов — чистим ОДИН раз,
-                    con.execute("DELETE FROM derived WHERE child=? AND source='plm_tree'", (s,))
-                    seen_der.add(s)                 # иначе последний файл затирал связи предыдущих
-                _pairs = list(_dall) + [(it.get("copy_from") or "", "копия")]
-                for b, k in _pairs:
-                    if not b:
-                        continue
-                    bb = stem(b)
-                    if bb.lower() == (s or "").lower():
-                        continue                # «скопирована от себя» (save-as с переименованием) — не связь
-                    dk = (s, bb, k)
-                    if dk not in seen_derp:
-                        seen_derp.add(dk)
-                        con.execute("INSERT INTO derived (child,base,kind,source) VALUES (?,?,?,?)",
-                                    (s, bb, k, "plm_tree"))
-            # 🔴 V139: НАСЛЕДОВАНИЕ СВОЙСТВА — канал `prop`. Родителя-МОДЕЛИ НЕ строим (скилл §7),
-            # но данные пишем: свойство видно в системе, а граф по нему не «связывает» модели.
-            _props = list(it.get("props_all") or [])
-            if _props:
-                if s not in seen_prop:
-                    con.execute("DELETE FROM props WHERE child=? AND source='plm_tree'", (s,))
-                    seen_prop.add(s)
-                for pname, pval in _props:
-                    if not pname or pname.upper() == (s or "").upper():
-                        continue
-                    pk = (s, pname, pval)
-                    if pk not in seen_propp:
-                        seen_propp.add(pk)
-                        con.execute("INSERT INTO props (child,prop,value,source) VALUES (?,?,?,?)",
-                                    (s, pname, pval, "plm_tree"))
-            if s not in seen:                       # связи код-родителя чистим ОДИН раз
-                con.execute("DELETE FROM links WHERE parent=? AND source='plm_tree'", (s,))
-                # 🔴 V160.4 (владелец: «база раздулась до 48 ГБ»): `mentions` чистим ЗДЕСЬ ЖЕ.
-                # ЗАМЕР приёмки: без этой строки повторный скан давал рост `links` +52 строки
-                # (строки `mentions` копились, старые не сносились — был только INSERT).
-                con.execute("DELETE FROM links WHERE parent=? AND source='mentions'", (s,))
-                seen.add(s)
-            # 🔴 ГРАБЛЯ 28.10.2026 (владелец: «у дин912 связей 5»): связи `plm_tree` пишутся по
-            # ВХОЖДЕНИЮ ИМЕНИ В БАЙТЫ файла. Для .prt/.drw это ЛОЖЬ: имя другой детали лежит там
-            # как ЗНАЧЕНИЕ ПАРАМЕТРА или комментарий, а не как состав. ДОКАЗАНО на живом файле:
-            # `din931.prt.1` (3 МБ) содержит `DIN912` 2 раза — внутри `..._DIN912-UNC\x00...`,
-            # то есть в ПАРАМЕТРЕ таблицы семейства. Отсюда рождалась «связь» DIN931 → DIN912,
-            # и у DIN912 из 5 «связей» реальной была ОДНА (сборка SCREWS_VZ).
-            # Состав по вхождению имени бывает ТОЛЬКО у СБОРОК (.asm): там имена компонентов
-            # действительно записаны. Для деталей/чертежей канал `plm_tree` не пишем вовсе —
-            # настоящий состав даёт `asm_comp` (структура файла).
-            is_asm = ".asm" in path.lower()
-            if is_asm:
-                for child, qty in it["refs"].items():
-                    _cc = _CR.canon_model(child)      # V196: канон имени ребёнка
-                    if not _cc or _cc == _CR.canon_model(s):
-                        continue                      # обрывок/само-связь не пишем
-                    if (s, _cc) in seen:
-                        continue
-                    seen.add((s, _cc))
-                    con.execute("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                                (s, _cc, qty, "plm_tree", "состав"))
-            else:
-                # деталь/чертёж: вхождение имени — не состав. Пишем отдельным источником `mentions`,
-                # чтобы данные НЕ терялись (видно в SQL), но в состав/граф по умолчанию не попадали.
-                # 🔴 28.10.2026 (владелец: «ММ-ПАРТ — это шаблон либо действующий либо прошлый, я его
-                # могу внести в настройки исключений»): ШАБЛОНЫ в `mentions` НЕ пишем. Замер:
-                # `127_53_01.prt.1` дал ЧЕТЫРЕ строки `-> MM_PART [mentions]` — это шаблонная деталь,
-                # стоит в каждом файле, связью не является. Список — общий `_NOT_PARENTS` (там же
-                # `MM_ASSY`, `SBORKA_MM/MFG`, `MFG_NC`), чтобы правило было ОДНО на весь движок.
-                # 🔴 V154 ШАГ C (владелец: «делай все шаги»): `mentions` — 44 871 строка = 39% базы,
-                # в граф НЕ идёт (нагрузка на транзакции/бэкап). Настройка `write_mentions`
-                # (по умолчанию TRUE — поведение НЕ меняется; FALSE — шум не пишется).
-                _wment = bool(_cfg.get("write_mentions", True))
-                for child, qty in (it["refs"].items() if _wment else ()):
-                    if str(child).upper() in _NOT_PARENTS:
-                        continue
-                    _cc = _CR.canon_model(child)      # V196: канон имени ребёнка
-                    if not _cc or _cc == _CR.canon_model(s):
-                        continue
-                    if (s, _cc) in seen:
-                        continue
-                    seen.add((s, _cc))
-                    con.execute("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                                (s, _cc, qty, "mentions", "упоминание"))
-            # СВЯЗИ ИЗ СТРУКТУРЫ ФАЙЛА (эта сессия): состав .asm и модели .asm-обработки. Идут своим
-            # источником `asm_comp`, а «имя по вхождению» остаётся как было (`plm_tree`) — их видно
-            # отдельно в SQL, поэтому связь можно ПРОВЕРИТЬ, а не верить ей (грабля «приёмка по строкам»).
-            parts = it.get("parts") or []
-            if parts:
-                con.execute("DELETE FROM links WHERE parent=? AND source='asm_comp'", (s,))
-                for child, _role, qty in parts:
-                    _cc = _CR.canon_model(child)      # V196: канон имени ребёнка
-                    if not _cc or _cc == _CR.canon_model(s):
-                        continue
-                    con.execute("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                                (s, _cc, qty or 1, "asm_comp", _role or "состав"))
-            # 🔴🔴 04.11.2026 (спека владельца): ЧЕРТЁЖ → МОДЕЛЬ и МАНУФАКТУРИНГ → ИЗДЕЛИЕ.
-            # Каналы ЧИТАЮТСЯ сканером (`_boxes["links"]["model_names"]` и `["ref_models"]`),
-            # а в `links` НЕ писались — потому в базе не было ни пары `drw`.
-            # ① чертёж→модель: `model_names`/`Model_refs` (замер 890 файлов, у модели 2–4 чертежа → 1:N);
-            # ② MFG→изделие: `ref_model_info` (замер 766 из 1 317).
-            _lk = ((_boxes or {}).get("links") or {})
-            _dwg = [x for x in (_lk.get("model_names") or []) if x]
-            _mfg = [x for x in (_lk.get("ref_models") or []) if x]
-            if _dwg or _mfg:
-                con.execute("DELETE FROM links WHERE parent=? AND source IN ('dwg','mfg')", (s,))
-                for _ch in _dwg:
-                    _cc = _CR.canon_model(_ch)        # V196: канон (снять .PRT/.ASM, обрывки)
-                    if not _cc or _cc == _CR.canon_model(s):
-                        continue
-                    con.execute(
-                        "INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                        (s, _cc, 1, "dwg", "чертёж"))
-                for _ch in _mfg:
-                    _cc = _CR.canon_model(_ch)
-                    if not _cc or _cc == _CR.canon_model(s):
-                        continue
-                    con.execute(
-                        "INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                        (s, _cc, 1, "mfg", "мануфактуринг"))
+            # V266: counters — по kind из журнала (V160.6: при full=True plm_scanner
+            # в `changes` не пишет, но файл засчитан прочитанным — kind остаётся).
+            if kind == "new":
+                new += 1
+                if _VER_RE.match(os.path.basename(path)):
+                    new_iter += 1
+            elif kind == "mod":
+                mod += 1
+            # V160: снапшот пишет plm_scanner (одно место) — здесь НЕ дублируем.
+            # V266: derived/props/family/links/changes пишет `_w_structure` (plm_scanner).
+            # V266: derived/props пишутся писателем `_w_structure` (plm_scanner).
+            # V266: links (plm_tree/mentions/asm_comp/dwg/mfg) пишутся там же.
             # ── V125: ВСЕ ПАРАМЕТРЫ МОДЕЛИ (имя + тип + значение) и ТАБЛИЦА СЕМЕЙСТВА ─────────────
             # Владелец: «хранить как все параметры детали, так и все параметры исполнения, тогда
             # связи будут реальные и выводиться будут без плясок». Пишем по ПУТИ файла (как snapshots).
-            cp = it.get("cparams") or []
-            con.execute("DELETE FROM params WHERE path=?", (path,))
-            # 🔴🔴 04.11.2026 (владелец: «объём базы не должен быть диким, уменьшить в 1.5 раза»):
-            # ЗАМЕР: `params` = 34.2 строки/файл, из них ≈18 — ПУСТЫЕ (`~пусто`, объявленная схема).
-            # Закон владельца «хранить всё» соблюдаем, но СПОСОБ дешевле: пустые имена пишем
-            # ОДНОЙ строкой-списком (`__EMPTY__`), а не 18 отдельных строк.
-            # Заполненные параметры — как были, по строке на имя (они нужны для поиска).
-            _filled = [(n, t, v) for n, t, v in cp if v and v != "~пусто"]
-            _empty = [n for n, t, v in cp if not v or v == "~пусто"]
-            for _pn, _pt, _pv in _filled:
-                con.execute("INSERT INTO params (path,model,name,type,value) VALUES (?,?,?,?,?)",
-                            (path, s, _pn, _pt, _pv))
-            if _empty:
-                con.execute("INSERT INTO params (path,model,name,type,value) VALUES (?,?,?,?,?)",
-                            (path, s, "__EMPTY__", "list", ",".join(sorted(_empty))))
+            # V265 (нога P12): params-слой пишется ЕДИНЫМ писателем `plm_scanner._w_params`
+            # (законы V125 «хранить ВСЕ параметры» и 04.11.2026 `__EMPTY__` — там же,
+            # `plm_scanner.py:1689`). Дублирующая запись `params` отсюда вычищена:
+            # `do_scan` не пишет `params` второй раз поверх писателя слоя.
             # ── V135: ЧЕРТЁЖ СТАРЫХ БАЗ ЧИСТИМ, ХОТЯ ПАРТС ПУСТ ────────────────────────────────────
             # Грабля 28.10.2026: в базе уже лежат 25 977 `asm_comp` с родителем-ЧЕРТЕЖОМ (и 11 490
             # `family` у чертежей/сборок). Правило: если файл — НЕ сборка, а в базе у него есть
             # `asm_comp` — снести (иначе мусор живёт вечно: старые строки никуда не исчезают сами).
-            if is_drawing_file(path):
-                con.execute("DELETE FROM links WHERE parent=? AND source IN ('asm_comp','plm_tree')", (s,))
-            fam = it.get("family") or []
-            # 🔴🔴 04.11.2026 (спека владельца + замер): ТАБЛИЦА СЕМЕЙСТВА БЫВАЕТ У СБОРКИ.
-            # Замер библиотеки: 219 семейств = .prt 201 + **.asm 18** (турновер `птр-401-мт-01r-00-t01`).
-            # `family_of` уже разрешает `.prt` И `.asm` (запрещён только `.drw`), а ЗДЕСЬ стояло
-            # `if not is_part_file(path): fam = []` — и таблица сборки ОБНУЛЯЛАСЬ (противоречие).
-            # Теперь: снос старых строк — у всех, кроме чертежа; запись — у детали и сборки.
-            if is_drawing_file(path):
-                con.execute("DELETE FROM family WHERE generic=?", (s,))
-                con.execute("DELETE FROM links WHERE parent=? AND source='family'", (s,))
-                fam = []
-            con.execute("DELETE FROM family WHERE generic=?", (s,))
-            # 🔴 ДЕДУП (замер: одна пара писалась ТРИЖДЫ — `00080→00080-03.prt` / `00080-03` / `.PRT`).
-            # Нормализуем стем и не пишем повторов. Владелец: «либо одно править, либо другое».
-            _seen_fam = set()
-            for _item in fam:
-                # V127: family теперь пары (исполнение, РОДИТЕЛЬ) — таблица бывает МНОГОУРОВНЕВОЙ.
-                if isinstance(_item, (tuple, list)):
-                    _inst, _par = _item[0], (_item[1] if len(_item) > 1 else s)
-                else:
-                    _inst, _par = _item, s
-                # 🔴 29.10.2026 (ЗАКОН АВТОРА): в `params` пишем ПУСТО — как и было.
-                # Попытка «разобрать имя исполнения на номиналы» (диаметр/длина/шаг) ОТМЕНЕНА:
-                # имя задаёт человек и оно может быть любым (`401-10534_спец_исполнение`),
-                # поэтому любые числа из имени — ДОГАДКА, а в системе учёта полуправды быть не может.
-                # См. скилл: `Creo\READ\SKILL_creo_tree_jlink_etalon.md` §104 (мастер-таблица «что нащупано»).
-                # 🔴 ДЕДУП: нормализуем стем (`00080-03.prt` / `.PRT` / без = ОДНА пара).
-                # `stem()` — СУЩЕСТВУЮЩАЯ функция движка (обёртка над `creo_read.stem`).
-                try:
-                    _inst_s = stem(_inst) or _inst
-                except Exception:              # noqa: BLE001
-                    _inst_s = _inst
-                _fk = ((_par or s or "").upper(), (str(_inst_s) or "").upper())
-                if _fk in _seen_fam:
-                    continue
-                _seen_fam.add(_fk)
-                con.execute("INSERT INTO family (generic,instance,params,source) VALUES (?,?,?,?)",
-                            (_par or s, _inst_s, "", "plm_tree"))
-            # ── V126: ИСТОРИЯ ПРАВОК (компьютер + юзер + время + Creo) ──────────────────────────
-            # Владелец: «+ что когда правилось и кем (имя компьютера + юзер)».
-            # 🔴🔴 04.11.2026 (владелец: «объём базы не должен быть диким»): ДЕДУП ИСТОРИИ.
-            # ЗАМЕР на живом скане: `history` = 347 886 строк = **181 на файл** (90 % объёма базы!),
-            # причём ОДНА И ТА ЖЕ строка шла ДВАЖДЫ подряд (пример из базы):
-            #   ('df-stp-vz-z.prt.1','DF-STP-VZ-Z','26.09.2025 05:18:40','USER','','','','')
-            #   ('df-stp-vz-z.prt.1','DF-STP-VZ-Z','26.09.2025 05:18:40','USER','','','','')  ← дубль
-            # ПРИЧИНА: `hist2` собирается из `user_time` + `last_hist` (см. `new_to_old`), и
-            # последняя запись попадала ДВАЖДЫ. СТАЛО: одна строка на (ts,user,rev) — дубли режем.
-            h2 = it.get("hist2") or []
-            con.execute("DELETE FROM history WHERE path=?", (path,))
-            _seen_h = set()
-            for _h in h2:
-                _key = (_h.get("ts", ""), _h.get("user", ""), _h.get("rev", ""))
-                if _key in _seen_h:
-                    continue
-                _seen_h.add(_key)
-                # 🔴🔴 04.11.2026 УЖАТИЕ ИСТОРИИ (владелец: «история часто и не читается, её реально ужать»).
-                # ЗАМЕР по живой базе (247 513 строк = 95.5/файл, 90 % объёма):
-                #   computer 100 % ПУСТО · creo 100 % ПУСТО · action 100 % ПУСТО · rev 99 % ПУСТО
-                #   user — ВСЕГО 12 разных значений на 247 513 строк
-                #   ts — текст «03.08.2001 10:30:06» = 19 байт на строку
-                # СТАЛО: (1) пустые поля — одной строкой `__EMPTY__` (как у `params`), не 4 × N;
-                #        (2) `ts` → INTEGER (unix-секунды, 4 байта вместо 19) — читается быстрее;
-                #        (3) `user` остаётся текстом (12 значений — экономия мала, а поиск удобен).
-                # `action`/`creo`/`computer` пишем ТОЛЬКО если непустые (на живых файлах — никогда).
-                _ts_txt = _h.get("ts", "")
-                _ts_int = None
-                try:
-                    if _ts_txt:
-                        _dt = datetime.datetime.strptime(_ts_txt, "%d.%m.%Y %H:%M:%S")
-                        _ts_int = int(_dt.replace(tzinfo=datetime.timezone.utc).timestamp())
-                except Exception:              # noqa: BLE001
-                    _ts_int = None
-                # ⚠️ ПОЛЯ ОСТАВЛЕНЫ (решение по РИСКУ, 04.11.2026): попытка не писать пустые
-                # `computer`/`creo`/`rev`/`action` ОТМЕНЕНА — читатели берут их ПО ИНДЕКСАМ
-                # (`plm_history.py:170` `SELECT rev,ts,user,COUNT(*)` + распаковка `r[4]..r[7]`),
-                # и `None` вместо `''` ломает вывод истории. Пустая строка в SQLite почти бесплатна.
-                # Реальный резерв объёма найден в другом: `matrices` ×22 и `params` −24 %.
-                con.execute("INSERT INTO history (path,model,ts,user,computer,creo,rev,action,ts_int) "
-                            "VALUES (?,?,?,?,?,?,?,?,?)",
-                            (path, s, _ts_txt, _h.get("user", ""), _h.get("computer", ""),
-                             _h.get("creo", ""), _h.get("rev", ""), _h.get("action", ""), _ts_int))
-            # ── V127: ЗДОРОВЬЕ ФАЙЛА (регенерация/статус/неактивная геометрия) ────────────────────
-            # Владелец: «Нужно знать историю и ЗДОРОВЬЕ файлов крео». Пишем в meta (одна строка на путь).
-            # ── V127: ЗДОРОВЬЕ ФАЙЛА (регенерация/статус/неактивная геометрия) ────────────────────
-            # Владелец: «Нужно знать историю и ЗДОРОВЬЕ файлов крео». V135: таблица создаётся в
-            # `SCHEMA` (в `connect()`), здесь только ЗАПИСЬ — `CREATE` внутри `try` глотал исключение
-            # и таблицы в боевой базе не было вовсе.
-            try:
-                _hl = creo_health(raw)
-                con.execute("INSERT OR REPLACE INTO health (path,model,regen,reg_status,inactive,geom_rev) "
-                            "VALUES (?,?,?,?,?,?)",
-                            (path, s, _hl.get("regen", ""), _hl.get("reg_status", ""),
-                             int(_hl.get("inactive", 0) or 0), _hl.get("geom_rev", "")))
-            except Exception:              # noqa: BLE001
-                pass
-            # ── V127: СВЯЗЬ СЕМЕЙСТВА С СОСТАВОМ (`family` → `links`). ──────────────────────────
-            # Владелец: «все пункты наконец доделай, связи фемили-линкс». Генерик показывает свои
-            # исполнения в СОСТАВЕ (источник `family`), а исполнение — своего генерика. Так связи
-            # «реальные» и видны без «плясок»: DIN912 → 1375 исполнений.
-            if fam:
-                con.execute("DELETE FROM links WHERE parent=? AND source='family'", (s,))
-                for _item in fam:
-                    _inst = _item[0] if isinstance(_item, (tuple, list)) else _item
-                    # 🔴 28.10.2026: КОПИИ-ЭКЗЕМПЛЯРЫ в связи НЕ пишем. Владелец: «Копии экземпляра —
-                    # это ускорители family-table, но они много занимают места и не всегда нужны,
-                    # поэтому чтение только из файла». Замер: `.xpr` в базе 14 809 шт. (200–700 КБ).
-                    # Если такой файл (или имя с расширением) — в `links` ему не место.
-                    if is_copy_file(str(_inst)) or is_copy_file(path) \
-                            or str(_inst).upper() in _NOT_PARENTS:
-                        continue
-                    con.execute("INSERT INTO links (parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                                (s, _inst, 1, "family", "исполнение"))
+            # V265 (нога P12): закон живёт в писателе `_w_structure` (`plm_scanner.py:2013`) —
+            # мёртвый дубль `DELETE FROM links` отсюда вычищен.
+            # V266: family (и связь family→links) пишет `_w_structure` (plm_scanner):
+            # снос по generic, дедуп стем, чертеж — без family-строк (V125/V127/V135 — там же).
+
+            # V266: историю пишет `_w_core` (plm_scanner, core-слой): дедуп (ts,user,rev)
+            # и ts_int — законы V126/V154/04.11.2026 сохранены там же.
+            # V266: health пишет `_w_core` (plm_scanner, core-слой, V135/V248 — «пишет
+            # только сканер»). Прежний блок здесь был мёртв (`raw` вне области видимости).
+
+            # V266: связь family→links пишет `_w_structure` (plm_scanner): источник
+            # `family`, отсев копий-экземпляров и шаблонов (28.10.2026 — там же).
+
             done += 1
             if progress_cb and n % 25 == 0:
                 # 🔴 V160: передаём РЕАЛЬНЫЕ числа (прочитано = new+mod, пропущено = skipped),
@@ -2860,81 +2646,14 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                     n, total, 100.0 * n / max(total, 1), _now - t0, mod)
                 print(_p, flush=True)
                 log(_p)
-        # --- ИСКЛЮЧЕНИЯ: строки исключённых папок из базы УБИРАЕМ (иначе «исключённое» видно в таблице) ---
-        # Фильтр чтения (collect_stat) не даёт читать исключённые папки, но СТАРЫЕ строки из базы не исчезают.
-        # Здесь чистим память: файл исключённой папки уходит из snapshots; осиротевшие стволы — из links/derived.
-        purged_excl = 0
-        if exclude:
-            try:
-                ex = [str(x).replace("/", "\\").rstrip("\\").lower() for x in exclude if str(x).strip()]
-
-                def _under_excl(p):
-                    pl = p.lower()
-                    return any(pl == k or pl.startswith(k + "\\") for k in ex)
-
-                dead = [p for (p,) in con.execute("SELECT path FROM snapshots") if _under_excl(p)]
-                if dead:
-                    dead_stems = {stem(os.path.basename(p)) for p in dead}
-                    for p in dead:
-                        con.execute("DELETE FROM snapshots WHERE path=?", (p,))
-                    live = {m for (m,) in con.execute("SELECT DISTINCT model FROM snapshots")}
-                    gone_stems = [s for s in dead_stems if s not in live]
-                    if gone_stems:
-                        q = ",".join(["?"] * len(gone_stems))
-                        con.execute("DELETE FROM links WHERE parent IN (%s) OR child IN (%s)" % (q, q),
-                                    tuple(gone_stems) * 2)
-                        con.execute("DELETE FROM derived WHERE child IN (%s) OR base IN (%s)" % (q, q),
-                                    tuple(gone_stems) * 2)
-                    purged_excl = len(dead)
-                    log("scan: убрано из базы строк исключённых папок: %d (осиротевших стволов: %d)"
-                        % (len(dead), len(gone_stems)))
-            except Exception as e:
-                log("scan: чистка исключённых не удалась: %s" % e)
-        # 🔴🔴 V176 (05.11.2026): ЧИСТКА ПРОПАВШИХ ФАЙЛОВ (владелец: «в окне половина не работает»).
-        # ЖИВОЙ ДЕФЕКТ (замер 05.11.2026): в `snapshots` 66 247 строк, из них **4 787 (7.2 %)** —
-        # файлов на диске НЕТ (переименованы/удалены/purge). `do_scan` их НЕ удалял: цикл идёт по
-        # `files_stat` (что НАШЛИ), а о пропавших не знает. Возвращалось `"gone": 0` — ЖЁСТКО.
-        # ПОСЛЕДСТВИЯ (то, что видел владелец): «История файла» падала с `WinError 3` (путь из базы
-        # ведёт в никуда), граф рисовал узлы без типа (`?`), дерево/списки работали вполсилы.
-        # ЛЕЧЕНИЕ: после цикла удаляем из базы записи, которых НЕ БЫЛО в найденном наборе (`seen_paths`).
-        #   ⚠️ Работаем ТОЛЬКО по ТЕМ ЖЕ корням, что и скан: чужой корень (база шире) не трогаем.
-        #   ⚠️ При `latest_only` «пропавшими» кажутся промежуточные версии (_PURGE — норма) —
-        #      поэтому по умолчанию включено только для файлов ВНЕ текущих корней? Нет: сверяем по `seen`.
-        gone = 0
-        if not full:                     # при полном скане набор тот же — тоже можно, но осторожно
-            try:
-                found = set(seen_paths)
-                roots_norm = [os.path.abspath(r).lower() for r in as_roots(roots)]
-                dead = []
-                for p in prev:
-                    pl = p.lower()
-                    if pl in found:
-                        continue
-                    # СТРОГО внутри наших корней (чужую часть базы не трогаем)
-                    under = any(pl.startswith(r + os.sep) or pl == r for r in roots_norm)
-                    if not under:
-                        continue
-                    # файл действительно исчез (не ошибка доступа)
-                    try:
-                        exists = os.path.isfile(p)
-                    except Exception:
-                        exists = True          # не смогли проверить — НЕ трогаем
-                    if not exists:
-                        dead.append(p)
-                for p in dead:
-                    s_d = stem(os.path.basename(p))
-                    con.execute("DELETE FROM snapshots WHERE path=?", (p,))
-                    con.execute("DELETE FROM params WHERE path=?", (p,))
-                    con.execute("DELETE FROM history WHERE path=?", (p,))
-                    con.execute("DELETE FROM matrices WHERE path=?", (p,))
-                    con.execute("DELETE FROM bodies WHERE path=?", (p,))
-                    con.execute("DELETE FROM master_mat WHERE path=?", (p,))
-                    con.execute("DELETE FROM matrices WHERE path=?", (p,))
-                    gone += 1
-                if gone:
-                    log("scan: убрано пропавших файлов: %d (их нет на диске)" % gone)
-            except Exception as e:                     # noqa: BLE001
-                log("scan: чистка пропавших не удалась: %s" % e)
+        # V266 (Wave 3): чистка исключённых папок и пропавших файлов перенесена в
+        # plm_scanner (`cleanup_gone`) — тот же закон V176: только по корням скана;
+        # осиротевшие стволы — из links/derived. Журнал остаётся в движке.
+        purged_excl, gone = _SN.cleanup_gone(con, ctx, as_roots(roots), exclude, seen_paths)
+        if purged_excl:
+            log("scan: убрано из базы строк исключённых папок: %d" % purged_excl)
+        if gone:
+            log("scan: убрано пропавших файлов: %d (их нет на диске)" % gone)
         # 🔴 28.10.2026 (владелец: «МНЕ НУЖЕН СКАНЕР И БАЗА ДАННЫХ РАБОЧИЕ»): `meta.roots` пишем
         # ТОЛЬКО когда скан идёт «по-настоящему» (`remember=True`, из окна). Любая ПРОБА/CLI/тест
         # вызывала do_scan с техническими путями — и записывала ИХ в боевую базу. Окно читает корни
@@ -3064,6 +2783,39 @@ def purge_plan_text(plan, limit=400):
 PURGE_EXTS = {".prt", ".asm", ".drw", ".frm", ".lay", ".sec"}
 
 
+def _plan_id_safe(plan_id):
+    """З5 (спека 2.0, ЧАСТЬ V): план_id устойчив — только [A-Za-z0-9_-], без ':' и '/', путь не ломает."""
+    s = str(plan_id or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", s):
+        raise ValueError("plan_id неустойчив: «%s» — разрешены только A-Za-z0-9_-" % plan_id)
+    return s
+
+
+def _purge_plan_base(backup_dir):
+    """Папка `_purge_backup` (план лежит в ней, а не в dated-подпапке исполнения)."""
+    from pathlib import Path
+    b = Path(backup_dir)
+    if b.name == "_purge_backup":
+        return b
+    return b.parent if b.parent.name == "_purge_backup" else b
+
+
+def _write_purge_plan(backup_dir, plan_id, root, entries, rep):
+    r"""З5: запись плана исполнения JSON в `_purge_backup\plan_<id>.json` (для rollback_purge)."""
+    base = _purge_plan_base(backup_dir)
+    base.mkdir(parents=True, exist_ok=True)
+    plan_path = base / ("plan_%s.json" % plan_id)
+    data = {"plan_id": plan_id,
+            "created": datetime.datetime.now().isoformat(timespec="seconds"),
+            "root": str(root), "backup_dir": str(backup_dir),
+            "entries": [{"orig": o, "dest": d, "size": int(s)} for (o, d, s) in entries]}
+    with open(str(plan_path), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    rep["plan_id"] = plan_id
+    rep["plan_file"] = str(plan_path)
+    return plan_path
+
+
 def version_groups(root):
     """Группы версий Creo-файлов в папке: ({базовое имя: [файлы по возрастанию версии]}, одиночки)."""
     from pathlib import Path
@@ -3117,6 +2869,8 @@ def purge_execute(root, keep=2, backup_dir=None, dry=False, items=None):
     rep = {"root": str(root), "keep": keep, "dry": bool(dry), "было_версий": 0,
            "перенесено": [], "пропущено_с_причиной": [], "освобождено_байт": 0,
            "seconds": 0.0, "лишние": [], "групп": 0, "оставлено": 0}
+    entries = []   # З5: записи плана (orig, dest, size) — для _purge_backup\plan_<id>.json
+    plan_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")   # устойчив: без ':' и '/'
     t0 = time.time()
     if items:                                 # 07.10.2026: перенос по ГОТОВОМУ плану — БЕЗ второго обхода
         for _it in items:                     # план даёт 4 поля (путь, байт, ИЗДЕЛИЕ, версия) —
@@ -3128,9 +2882,12 @@ def purge_execute(root, keep=2, backup_dir=None, dry=False, items=None):
                 dst_dir.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(x), str(dst_dir / x.name))
                 rep["перенесено"].append("%s->%s" % (x.name, x.name))
+                entries.append((str(x), str(dst_dir / x.name), size or 0))
                 rep["освобождено_байт"] += (size or 0)
             except Exception as e:
                 rep["пропущено_с_причиной"].append("%s: %s" % (x.name, e))
+        if not dry and entries:
+            _write_purge_plan(backup_dir, plan_id, root, entries, rep)
         rep["seconds"] = round(time.time() - t0, 2)
         log("purge: %s — перенесено %d (по готовому плану), %.1f МБ, за %.1f с"
             % (root, len(rep["перенесено"]), rep["освобождено_байт"] / 1048576.0, rep["seconds"]))
@@ -3166,8 +2923,11 @@ def purge_execute(root, keep=2, backup_dir=None, dry=False, items=None):
                     dst_dir.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(x), str(dst_dir / x.name))
                     rep["перенесено"].append("%s->%s" % (x.name, x.name))
+                    entries.append((str(x), str(dst_dir / x.name), sz))
                 except Exception as e:
                     rep["пропущено_с_причиной"].append("%s: %s" % (x.name, e))
+    if not dry and entries:
+        _write_purge_plan(backup_dir, plan_id, root, entries, rep)
     rep["seconds"] = round(time.time() - t0, 2)
     log("purge%s: %s — лишних %d, перенесено %d, %.1f МБ, за %.1f с"
         % (" (план)" if dry else "", root, len(rep["лишние"]), len(rep["перенесено"]),
@@ -3175,7 +2935,61 @@ def purge_execute(root, keep=2, backup_dir=None, dry=False, items=None):
     return rep
 
 
-def do_check(roots=None, max_mb=8.0, depth=None, exclude=None, latest_only=None, recurse=None):
+def rollback_purge(plan_id, dry=False, root=None, backup_dir=None):
+    r"""З5 (спека 2.0, ЧАСТЬ V): ВОССТАНОВЛЕНИЕ файлов из `_purge_backup` СТРОГО по сохранённому плану.
+
+    План читается из `_purge_backup\plan_<plan_id>.json` (пишется при purge_execute, dry=False).
+    dry=True — ТОЛЬКО план восстановления (список), НИЧЕГО не двигает и не пишет.
+    dry=False — перенос записей плана строго обратно; занятый оригинал — пропуск с причиной.
+    plan_id — устойчив: только [A-Za-z0-9_-], без ':' и '/', путь не ломает.
+    Возвращает: plan_id, plan_file, dry, записей, план [(dest->orig)], восстановлено,
+    пропущено_с_причиной, seconds.
+    """
+    from pathlib import Path
+    pid = _plan_id_safe(plan_id)
+    t0 = time.time()
+    if backup_dir or root:
+        plan_path = _purge_plan_base(Path(backup_dir) if backup_dir else Path(root) / "_purge_backup") \
+            / ("plan_%s.json" % pid)
+    else:
+        plan_path = None
+        for r in (base_roots() or DEFAULT_ROOTS):
+            cand = _purge_plan_base(Path(r) / "_purge_backup") / ("plan_%s.json" % pid)
+            if cand.is_file():
+                plan_path = cand
+                break
+    if plan_path is None or not plan_path.is_file():
+        raise FileNotFoundError("план не найден: plan_%s.json" % pid)
+    with open(str(plan_path), "r", encoding="utf-8") as f:
+        plan = json.load(f)
+    entries = plan.get("entries") or []
+    rep = {"plan_id": pid, "plan_file": str(plan_path), "dry": bool(dry),
+           "записей": len(entries), "план": [], "восстановлено": [],
+           "пропущено_с_причиной": [], "seconds": 0.0}
+    for e in entries:
+        dest, orig = Path(e["dest"]), Path(e["orig"])
+        if not dest.is_file():
+            rep["пропущено_с_причиной"].append("%s: в бэкапе нет файла" % e["orig"])
+            continue
+        if dry:
+            rep["план"].append("%s->%s" % (dest.name, orig))
+            continue
+        if orig.exists():
+            rep["пропущено_с_причиной"].append("%s: оригинал занят" % orig)
+            continue
+        try:
+            orig.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dest), str(orig))
+            rep["восстановлено"].append("%s->%s" % (dest.name, orig))
+        except Exception as ex:
+            rep["пропущено_с_причиной"].append("%s: %s" % (orig, ex))
+    rep["seconds"] = round(time.time() - t0, 2)
+    log("rollback_purge%s: план %s — записей %d, восстановлено %d"
+        % (" (план)" if dry else "", pid, len(entries), len(rep["восстановлено"])))
+    return rep
+
+
+def do_check(roots=None, max_mb=None, depth=None, exclude=None, latest_only=None, recurse=None):
     """БЫСТРАЯ проверка актуальности базы: обход + stat, БЕЗ чтения файлов.
 
     Отвечает на вопрос владельца «актуально / нужен скан?». Исключённые папки не обходятся
@@ -3187,6 +3001,8 @@ def do_check(roots=None, max_mb=8.0, depth=None, exclude=None, latest_only=None,
     **сознательно не берёт**. Владелец сканировал — сообщение возвращалось. Теперь проверка
     использует ТЕ ЖЕ правила, что и скан.
     """
+    if max_mb is None:
+        max_mb = _num_setting("max_size_mb")   # З1: порог из настроек, не магическое число
     t0 = time.time()
     # правила — как в do_scan: из аргументов, иначе из настроек
     if recurse is None or latest_only is None:
@@ -3961,17 +3777,23 @@ def _download(url, timeout=15):
     raise RuntimeError("не удалось скачать %s: %s" % (url, last))
 
 
+def _sha256_norm(data):
+    """З1 (спека 2.0, п.4): ЕДИНЫЙ хеш — нормализованное содержимое (CRLF->LF). Все пути зовут его."""
+    return _hashlib_media.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def _sha256_file(path):
     """SHA256 НОРМАЛИЗОВАННОГО содержимого (CRLF->LF) — не зависит от переводов строк."""
-    import hashlib
     with open(path, "rb") as f:
-        data = f.read().replace(b"\r\n", b"\n")
-    return hashlib.sha256(data).hexdigest()
+        return _sha256_norm(f.read())
 
 
-def _rotate_update_backups(keep=UPDATE_KEEP):
-    """Оставить последние `keep` снимков кода в settings\\backup_update; старые удалить."""
+def _rotate_update_backups(keep=None):
+    """Оставить последние `keep` снимков кода в settings\\backup_update; старые удалить.
+    V265 (фикс P13): `keep` читается из настроек (`update_keep`), UPDATE_KEEP — только запас."""
     import shutil
+    if keep is None:
+        keep = int(_num_setting("update_keep"))
     try:
         if not os.path.isdir(BACKUP_UPDATE_DIR):
             return 0
@@ -4244,8 +4066,8 @@ def main():
     except Exception:
         _s = {}
     _roots, _excl = scan_config(_s)
-    _mbv = _s.get("max_size_mb", 24)                   # V86: единое умолчание24; 0 = без ограничения
-    _max_mb = float(_mbv) if _mbv not in (None, "") else 24.0
+    _mbv = _s.get("max_size_mb")                        # З1: только из настроек (дом DEFAULT_SETTINGS)
+    _max_mb = float(_mbv) if _mbv not in (None, "") else _num_setting("max_size_mb", _s)
     # V122 ГРАБЛЯ (владелец: «параметры детали задаются ЧЕЛОВЕКОМ, они у всех РАЗНЫЕ»):
     # CLI-скан НЕ передавал правила параметров (`param_cfg`) → `param_sig` записывался как `{}`,
     # и `name`/`designation` собирались ЗАШИТЫМИ правилами БЕЗ склейки владельца:
@@ -4256,19 +4078,23 @@ def main():
              "pmat": _s.get("param_material")}
     _pcfg = {k: v for k, v in _pcfg.items() if v}      # пустые не передаём (возьмутся умолчания кода)
     ap = argparse.ArgumentParser(description="PLM Reader " + VERSION)
-    ap.add_argument("cmd", choices=["scan", "check", "count", "where", "changes", "tree", "rename-plan"])
+    ap.add_argument("cmd", choices=["scan", "check", "count", "where", "changes", "tree",
+                                    "rename-plan", "purge-rollback"])
     ap.add_argument("model", nargs="?")
     ap.add_argument("new", nargs="?")
     ap.add_argument("--roots", nargs="+", default=None,
                     help="корни скана; по умолчанию — папки сканирования ИЗ НАСТРОЕК")
-    ap.add_argument("--limit", type=float, default=120.0)
+    ap.add_argument("--limit", type=float, default=None)
     ap.add_argument("--max-mb", type=float, default=_max_mb,
                     help="порог размера файла, МБ (по умолчанию из настроек: %s)" % _max_mb)
     ap.add_argument("--n", type=int, default=40)
     ap.add_argument("--depth", type=int, default=4)
     ap.add_argument("--max-depth", type=int, default=0)
     ap.add_argument("--full", action="store_true", help="перечитать все файлы заново (дозаполнить поля)")
+    ap.add_argument("--dry", action="store_true", help="purge-rollback: только план восстановления, ничего не двигать")
     a = ap.parse_args()
+    if a.limit is None:
+        a.limit = _num_setting("scan_limit", _s)        # З1: предел скана из настроек
     roots = a.roots or _roots or DEFAULT_ROOTS
     if a.cmd == "scan":
         scan_to_base(roots, a.max_mb, a.limit, (a.max_depth or None), full=a.full, exclude=_excl,
@@ -4284,6 +4110,19 @@ def main():
         do_tree(a.model, a.depth)
     elif a.cmd == "rename-plan":
         do_rename_plan(a.model or "", a.new or "")
+    elif a.cmd == "purge-rollback":
+        # V265 (фикс P13): мост к rollback_purge — plan_id позиционный, --dry только план.
+        if not a.model:
+            print("нужен plan_id (план plan_<id>.json пишется при purge_execute)")
+            return
+        try:
+            rep = rollback_purge(a.model, dry=a.dry)
+        except FileNotFoundError as e:
+            print(str(e))
+            return
+        print("plan %s — записей %d, восстановлено %d, пропущено %d%s"
+              % (rep["plan_id"], rep["записей"], len(rep["восстановлено"]),
+                 len(rep["пропущено_с_причиной"]), " (dry)" if rep["dry"] else ""))
     else:
         do_changes(a.n)
 

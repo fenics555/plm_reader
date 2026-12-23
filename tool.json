@@ -1,7 +1,7 @@
 {
   "id": "plm_reader",
   "title": "PLM Reader — данные изделий ИЗ ФАЙЛОВ (без Creo)",
-  "version": "V264",
+  "version": "V265",
   "kind": "act",
   "group": "human",
   "needs_creo": false,
@@ -45,7 +45,8 @@
     "analog_index_status",
     "geo_index_run",
     "geo_index_status",
-    "geo_similar"
+    "geo_similar",
+    "purge_rollback"
   ],
   "inputs": [
     {

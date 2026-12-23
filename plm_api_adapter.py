@@ -458,6 +458,24 @@ def h_scan_status(cmd, api):
             'tail': (state.get('log') or '')[-2000:]}
 
 
+def h_purge_rollback(cmd, api):
+    """З5: восстановление файлов из _purge_backup строго по плану (dry — план, apply — исполнение)."""
+    eng = _mod(api, 'engine')
+    pid = cmd.get('plan_id')
+    if not pid:
+        raise CommandError('нет plan_id')
+    dry = bool(cmd.get('dry', True))
+    if not dry and not cmd.get('apply'):
+        raise CommandError('purge_rollback: исполнение требует apply=true (dry=true — только план)')
+    try:
+        rep = eng.rollback_purge(pid, dry=dry, root=cmd.get('root'), backup_dir=cmd.get('backup_dir'))
+    except ValueError as exc:
+        raise CommandError(str(exc), code='bad_plan_id')
+    except FileNotFoundError as exc:
+        raise CommandError(str(exc), code='no_plan')
+    return {'ok': True, 'report': rep}
+
+
 def h_backfill_media(cmd, api):
     d = _mod(api, 'plm_database')
     return {'ok': True, 'counters': d.backfill_media(db_path=_db_path(api))}
@@ -618,6 +636,10 @@ def build_api(base_dir=None, log=None):
     api.add('scan_start', h_scan_start, doc='запустить скан (apply; фоном)', read=False,
             meta={'roots': 'список|из настроек', 'full': 'bool', 'apply': 'true'})
     api.add('scan_status', h_scan_status, doc='идёт ли скан')
+    api.add('purge_rollback', h_purge_rollback,
+            doc='З5: восстановление из _purge_backup строго по плану (dry — план, apply — исполнение)',
+            read=False, meta={'plan_id': 'строка', 'dry': 'bool|true', 'apply': 'true',
+                              'root': 'путь|пусто', 'backup_dir': 'путь|пусто'})
     api.add('backfill_media', h_backfill_media, doc='добор превью в таблицу media (write)',
             read=False, meta={'apply': 'true'})
     # F. ПРЕВЬЮ-РАБОТНИК (V227): тот же движок, что CLI/HTTP/UI — единый источник

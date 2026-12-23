@@ -29,3 +29,49 @@ def ui_dir():
 
 def db_path():
     return DB_FILE
+
+
+# 🔴 V265 (шаг 2): ЕДИНЫЙ ДОМ временных файлов. Системный %TEMP% — свалка черновиков Creo;
+# наши черновики живут только здесь. Переопределение — env `PLM_TMP`; `PLM_SANDBOX=1` — песочница.
+TMP_HOME = os.environ.get("PLM_TMP") or r"D:\AI\tmp\plm_reader"
+SANDBOX_HOME = os.environ.get("PLM_TMP") or r"D:\AI\tmp\plm_reader_sandbox"
+
+
+def tmp_dir():
+    """Каталог временных файлов PLM Reader (создаётся по требованию).
+
+    Обычный режим — `D:\\AI\\tmp\\plm_reader`; при `PLM_SANDBOX=1` — песочница
+    `D:\\AI\\tmp\\plm_reader_sandbox`. `tempfile.gettempdir()` (системный %TEMP% Creo)
+    для черновиков НЕ используется."""
+    d = SANDBOX_HOME if os.environ.get("PLM_SANDBOX") == "1" else TMP_HOME
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass
+    return d
+
+
+def in_tmp(path):
+    """Граница самоочистки: файл лежит внутри tmp_dir()/песочницы. Вне tmp — удалять нельзя."""
+    d = os.path.normcase(os.path.abspath(tmp_dir()))
+    p = os.path.normcase(os.path.abspath(path))
+    return os.path.dirname(p) == d or p.startswith(d + os.sep)
+
+
+def remove_tmp(path):
+    """Самоочистка: кто создал временный файл — тот удаляет (+ sidecar `-wal`/`-shm`).
+
+    Исключение: `PLM_KEEP_DRAFT=1`. Удаление — только внутри tmp_dir()/песочницы."""
+    if os.environ.get("PLM_KEEP_DRAFT") == "1":
+        return False
+    if not in_tmp(path):
+        return False
+    ok = False
+    for f in (path, path + "-wal", path + "-shm"):
+        try:
+            if os.path.isfile(f):
+                os.remove(f)
+                ok = True
+        except OSError:
+            pass
+    return ok

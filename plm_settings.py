@@ -27,13 +27,22 @@ def log_line(msg, level="INFO"):
     except (ImportError, ModuleNotFoundError):
         print(f"[plm_settings] {msg}")
 
-CURRENT_SETTINGS_VERSION = 4   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
+CURRENT_SETTINGS_VERSION = 5   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
 DEFAULT_SETTINGS = {
-    "max_size_mb": 24,
+    # З1 (спека 2.0, ЧАСТЬ V, п.5): пороги сканера — ЕДИНЫЙ дом здесь, в коде не магические числа.
+    "max_size_mb": 8,      # порог размера файла, МБ (было в коде 8, в этом доме 24 — свели к 8)
+    "scan_limit": 120,     # предел времени скана, секунд (было default=120 в коде)
+    # З1 (спека 2.0, ЧАСТЬ V, п.5): недостающие ключи — значения по V132-страховке (тип text → "").
+    "update_target": "",   # боевой узел обновления (пусто = этот каталог; plm_updater.target_dir)
+    "lock_stale_sec": 180, # протухание замка скана, секунд (было LOCK_STALE_SEC в коде)
     "recurse": True,
     "latest_only": True,
     "depth": 0,
     "purge_keep": 2,
+    # З4 (спека 2.0, ЧАСТЬ VI): пороги ротации — маркер Z4-POROG
+    "backup_keep": 3,   # бэкапы базы в db\backup (engine._rotate_backups)
+    "keep": 5,          # настройки в settings\backup_settings (plm_settings)
+    "update_keep": 3,   # бэкапы обновления (engine._rotate_update_backups)
     "purge_backup_dir": "",  # V99: куда класть старые версии Purge (пусто = <папка>\_purge_backup\ГГГГММДД)
     "auto_refresh": True,
     "full": False,
@@ -41,6 +50,10 @@ DEFAULT_SETTINGS = {
     # (быстро). При вкл. сканер считает SHA-256 файла и сверяет с сохранённым в `meta`
     # (`sha:<путь>`): ловит правки, не изменившие размер/время (копия с сохранением меток).
     "scan_verify_hash": False,
+    # 🔴 Спека 2.0 (ЧАСТЬ V, п.1) / З2: гейт писателя `writer_gate`. `ro=False` в
+    # `engine.connect()` разрешён только контуру публикации (`_publish`) или песочнице
+    # (`PLM_SANDBOX=1`). Умолчание True = гейт включён; `false` — осознанное выключение владельцем.
+    "writer_gate": True,
     # V239: РАСПИСАНИЕ скана (фоновый тикер plm_http, проверка раз в минуту; дом state —
     # plm_scheduler data\plm_schedule.json). Дни недели ISO: 1=пн … 7=вс.
     "schedule_enabled": False,
@@ -177,6 +190,9 @@ SETTINGS_SPEC = [
     ("СКАН", "auto_refresh", "автообновление при новой базе", "bool", None, None),
     ("СКАН", "show_limit", "строк в списке за раз", "int", 100, 1000000),
     ("СКАН", "purge_keep", "сколько версий оставлять (Purge)", "int", 0, 100),
+    # V265 (фикс P13): пороги сканера в реестре — были только в DEFAULT_SETTINGS, в окне не видно.
+    ("СКАН", "scan_limit", "предел времени скана, секунд", "int", 1, 3600),
+    ("СКАН", "lock_stale_sec", "протухание замка скана, секунд", "int", 30, 3600),
     # 🔴 V211: перенесено сюда из-за группы «СБОРКА» — иначе заголовок «СКАН» в окне ПОВТОРЯЛСЯ
     # (реестр рендерится по порядку, и возврат к группе «СКАН» печатал второй заголовок).
     ("СКАН", "write_mentions", "писать mentions (упоминания имён, 39% базы)", "bool", None, None),
@@ -296,6 +312,10 @@ SETTINGS_SPEC = [
     # 🔴 V211: дублируют спец-секцию «Зеркала базы» — убираем из общего списка через `special`.
     ("БАЗА", "mirror_keep", "свежих баз в зеркале", "special", None, None),
     ("БАЗА", "mirror_full_only", "зеркалить только после полного скана", "special", None, None),
+    # V265 (фикс P13): пороги ротации и гейт писателя в реестре — были только в DEFAULT_SETTINGS.
+    ("БАЗА", "keep", "настроек держать в settings\\backup_settings", "int", 1, 50),
+    ("БАЗА", "update_keep", "снимков кода держать в settings\\backup_update", "int", 1, 50),
+    ("БАЗА", "writer_gate", "гейт писателя: запись в базу — только контуру публикации или песочнице", "bool", None, None),
     # V242 (Этап 2, владелец 15.12.2026): группа ЛОГ — сквозной журнал по подслоям (plm_logger).
     ("ЛОГ", "log_retention_days", "журнал: сколько дней хранить (7 по умолчанию)", "int", 1, 365),
     ("ЛОГ", "log_layers", "журнал: подслои — db, scanner, worker, bridge_api, bridge_cli, bridge_http, ui, scheduler",
@@ -503,7 +523,19 @@ def _settings_migrations():
             d["schedule_scan_mode"] = DEFAULT_SETTINGS["schedule_scan_mode"]
         return d
 
-    return {2: v1_to_v2, 3: v2_to_v3, 4: v3_to_v4}
+    def v4_to_v5(d):
+        # v4 -> v5 (V265, фикс ревью P13): ключи ротации и гейт писателя вынесены в реестр.
+        # Мягкий шаг: ничего не переименовываем — только нормализуем типы к DEFAULT_SETTINGS.
+        for k in ("keep", "update_keep", "scan_limit", "lock_stale_sec"):
+            v = d.get(k, DEFAULT_SETTINGS[k])
+            try:
+                d[k] = int(float(v))
+            except (TypeError, ValueError):
+                d[k] = int(DEFAULT_SETTINGS[k])
+        d["writer_gate"] = bool(d.get("writer_gate", DEFAULT_SETTINGS["writer_gate"]))
+        return d
+
+    return {2: v1_to_v2, 3: v2_to_v3, 4: v3_to_v4, 5: v4_to_v5}
 def _validate_settings(out):
     """Мягкая проверка типов: что не число — умолчание + строка в лог (битый файл не роняет окно).
 
@@ -587,8 +619,17 @@ def _validate_settings(out):
     except Exception:
         pass
     return out
-def _rotate_settings_backups(keep=5):
-    """Оставить последние `keep` файлов в settings\\backup_settings; старые удалить."""
+def _rotate_settings_backups(keep=None):
+    """Оставить последние `keep` файлов в settings\\backup_settings; старые удалить.
+    V265 (фикс P13): `keep` читается из настроек (не магическое 5); без рекурсии — прямое чтение файла."""
+    if keep is None:
+        try:
+            with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+                keep = int(json.load(f).get("keep", DEFAULT_SETTINGS["keep"]))
+        except Exception as e:
+            log_line("settings: keep не прочитан (%s) — беру умолчание %d"
+                     % (e, DEFAULT_SETTINGS["keep"]), "ERROR")
+            keep = int(DEFAULT_SETTINGS["keep"])
     try:
         bak_dir = os.path.join(SETTINGS_DIR, "backup_settings")
         if not os.path.isdir(bak_dir):
@@ -789,9 +830,12 @@ def set_val(key, value, path=None):
                                           else str(value or "").split(",")) if str(x).strip()]
     else:
         value = str(value)
+    # З4 (спека 2.0, ЧАСТЬ V, п.3): маркер Z4-SETVAL — бэкап ПЕРЕД записью
+    backup = _backup_settings_file(path)
     cur[key] = value
     save_settings_file(cur, path)
-    return {"ok": True, "key": key, "value": value, "version": cur.get("settings_version")}
+    return {"ok": True, "key": key, "value": value, "backup": backup,
+            "version": cur.get("settings_version")}
 
 
 def merge_settings(partial, path=None, augment=True):
@@ -922,21 +966,29 @@ def _default_for_key(key):
 
 
 def _backup_settings_file(path=None, keep=5):
-    """V249: бэкап ПЕРЕД записью через API — `settings.json.pre_<штамп>` рядом с файлом.
-    Держим последние `keep` (не копим), как `_rotate_settings_backups` для backup_settings."""
+    """V249 + З4 (спека 2.0, ЧАСТЬ V, п.3): бэкап ПЕРЕД записью через API — в профильную
+    папку settings\\backup_settings\\ (раньше писал `settings.json.pre_<штамп>` в корень settings).
+    Держим последние `keep` (не копим); порядок — по mtime.
+    ДОЛГ (не переносим без слова владельца): старые `settings.json.pre_*` в корне settings.
+    Маркер Z4-BAKDIR."""
     path = path or SETTINGS_FILE
     if not os.path.isfile(path):
         return ""
     try:
         import shutil
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        dst = path + ".pre_" + stamp
-        shutil.copy2(path, dst)
         base = os.path.dirname(os.path.abspath(path))
-        pre = sorted(f for f in os.listdir(base) if f.startswith("settings.json.pre_"))
-        for old in pre[:max(0, len(pre) - keep)]:
+        bak_dir = os.path.join(base, "backup_settings")
+        os.makedirs(bak_dir, exist_ok=True)
+        dst = os.path.join(bak_dir, "settings.json.pre_" + stamp)
+        shutil.copy2(path, dst)
+        # З4: ротация считает только файлы профильной папки, порядок — по mtime
+        files = sorted((f for f in os.listdir(bak_dir)
+                        if f.endswith(".json") or f.startswith("settings.json.pre_")),
+                       key=lambda f: os.path.getmtime(os.path.join(bak_dir, f)))
+        for old in files[:max(0, len(files) - keep)]:
             try:
-                os.remove(os.path.join(base, old))
+                os.remove(os.path.join(bak_dir, old))
             except Exception:
                 pass
         log_line("settings: бэкап перед записью: %s" % dst, "ACTION")
