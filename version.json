@@ -2,7 +2,7 @@
  "version": "V264",
  "version_num": 264,
  "date": "23.12.2026",
- "notes": "V265: J-Link S3D4 пересборка 245 ok, деплой 244, ревизии 150/253, регламенты и аудит в STATE",
+ "notes": "V264: токен моста ротирован, механизм site_token_rotate.py, STATE/скиллы §19",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -17,13 +17,13 @@
   "plm_creo_parse.py": "2b5003b2e6dbcc1fcbf1da2985a14ea204ac72b9dd82e50938798ca727015039",
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
-  "engine.py": "2acbfbfb586240d230d891f72c4ce58b81742bc54df0ac87a1763849fd445b8c",
+  "engine.py": "5d1d904d9aa23bc296e82d1d8cded2e9d53b0f0e863f5b833556217dc5f601d2",
   "plm_reader.py": "b9a9e0ef465978097dd52b7dc788f75f3a1c1254700aa379e21eed9a11051758",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
   "plm_dbview.py": "b8fc862ff51c42c3cb3c824c14e4b11813af1a69a7bc73097e28bbe668353414",
-  "plm_settings.py": "18cdb74e278bead57e7e14e39f2594fe5395735923d9b31585e50fc37427ef67",
+  "plm_settings.py": "528c0c4efcc7b8273de09cd65e51498b20ef524aea685534fe8d8d76462d23ab",
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
   "creo_read.py": "112c8f3138f3d00a7091222565722e160a8d9a8681b51c2f8cf5442780ecc68f",
@@ -55,7 +55,7 @@
   "ui/plm/widget3d.js": "971c468f8aa8e1deabc08c5331455ed4564e25b08a8f69a7d1fdbc01f8f1bae9",
   "plm_home.py": "9d1628c80f14ddde287861a44ddff327228be7db52cd57856e87a7ede52e5edb",
   "plm_logger.py": "b2ba1441f411d1c311b5d24dc09dfcf599fe91d4965e2f62c01ceee896cd8ecf",
-  "plm_scheduler.py": "7a675c077bcf26afbe0be4571e8e82efeca9bab4829718e1ddf07554573c5cd7",
+  "plm_scheduler.py": "ef251fa1bbaaf0bb67b1a1cb440e075b504022334ec4a1ca1bf03ebd43df56f4",
   "plm_updater.py": "7b51056b30cb7e145d5abb72348297f847e50638d4cb4f028686eb146fc6052b",
   "plm_queries.py": "5927f4e7605bee2c0cb890d4ee629fbd4cac9626c2ad47b75f9e0f5a97b4d522",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "a3f2cad18c4659ea7213cb1d7e226e997b69de793c480cd057dc227ce7e84691",
+  "STATE.md": "3f4f23fb945ff314671c143c82a24c37888226271671af6e4b9318fb463745d5",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
