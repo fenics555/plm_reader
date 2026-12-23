@@ -124,7 +124,7 @@ ns["_sbuild"] = build
 
 settings = dict(S.DEFAULT_SETTINGS)
 settings["folder"] = "old-dup"
-settings["folders"] = ["d:\\test\\kilo\\x"]      # хранящий ключ scan_roots
+settings["folders"] = ["d:\\test\\kilo\\x"]      # единый ключ реестра V266
 ns["settings"] = settings
 build()
 
@@ -158,7 +158,7 @@ v = lambda k: bykey[k][0]
 v("max_size_mb").v = "42"; check(ns["sget"]["max_size_mb"]() == 42, "int: значение по счётчику типа")
 v("schedule_enabled").v = True; check(ns["sget"]["schedule_enabled"]() is True, "bool")
 v("river_step").v = "день"; check(ns["sget"]["river_step"]() == "день", "choice")
-check(ns["sget"]["scan_roots"]() == ["d:\\test\\kilo\\x"], "list: строки списка")
+check(ns["sget"]["folders"]() == ["d:\\test\\kilo\\x"], "list: строки списка")
 check(ns["sget"]["mirror_keep"]() == 3, "special mirror_keep (Spinbox)")
 v("dump_raw_dir").v = "d:/test/kilo/y/"
 check("os.replace" in inspect.getsource(S.save_settings_file), "атомарная запись (os.replace)")
@@ -166,7 +166,7 @@ ns["settings_apply"]()
 d = json.load(open(FP, encoding="utf-8"))
 check(d.get("max_size_mb") == 42 and d.get("schedule_enabled") is True, "цикл сохранения: файл")
 check(d.get("folders") == ["d:\\test\\kilo\\x"] and "scan_roots" not in d,
-      "scan_roots пишет хранящий ключ `folders` (KEY_ALIAS)")
+      "единый ключ `folders`, алиаса `scan_roots` нет (V266)")
 check(d.get("dump_raw_dir") == "d:\\test\\kilo\\y", "norm_path для PATH_KEYS")
 check("folder" not in d and d.get("settings_version") == S.CURRENT_SETTINGS_VERSION,
       "дубль-ключи сняты, settings_version")
@@ -210,6 +210,22 @@ os.remove(FP)
 check(not os.path.isfile(FP), "самоочистка: временный settings.json снят")
 shutil.rmtree(SANDBOX)
 check(not os.path.isdir(SANDBOX), "самоочистка: песочница снята целиком")
+
+# ── web-панель /plm/ (нога P17): аккордеон в plm.js/plm.css — ожидания нового рендера ──
+js = open(os.path.join(HERE, "ui", "plm", "plm.js"), encoding="utf-8").read()
+css = open(os.path.join(HERE, "ui", "plm", "plm.css"), encoding="utf-8").read()
+check("var ST_ORDER = ['ПУТИ', 'СКАН', 'РАСПИСАНИЕ', 'ПОКАЗ', 'СБОРКА', 'ПРЕВЬЮ', 'ПАРАМЕТРЫ', 'СТОЛБЦЫ', 'БАЗА', 'ЛОГ']" in js,
+      "web: порядок групп по заданию (ST_ORDER)")
+check("function stHead" in js and "' (' + n + ')'" in js and "📂 " in js and "📁 " in js,
+      "web: папочка 📁/📂 с числом N в заголовке")
+check("function stToggle" in js and "document.querySelectorAll('.st-sec.st-acc.open')" in js,
+      "web: открыта ровно одна папочка (single-open), родитель списка остаётся")
+check("e.target.closest('.st-del')" in js and "e.target.closest('.st-head')" in js,
+      "web: делегированный клик st-del/st-head на контейнере, устойчив к перерисовке")
+check(".st-acc:not(.open) > .st-body{display:none}" in css, "web: закрытая папочка — тело скрыто")
+check("function filterSt" in js and "sec.classList.add('open')" in js,
+      "web: поиск не ломает аккордеон (filterSt раскрывает секции с совпадениями)")
+check("умолч.: " not in js and "факт.: " not in js, "web: подписи без «умолч./факт.»")
 
 print("")
 print("ИТОГ: " + ("ОК — аккордеон V265" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))

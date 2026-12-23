@@ -27,7 +27,7 @@ def log_line(msg, level="INFO"):
     except (ImportError, ModuleNotFoundError):
         print(f"[plm_settings] {msg}")
 
-CURRENT_SETTINGS_VERSION = 5   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
+CURRENT_SETTINGS_VERSION = 6   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
 DEFAULT_SETTINGS = {
     # З1 (спека 2.0, ЧАСТЬ V, п.5): пороги сканера — ЕДИНЫЙ дом здесь, в коде не магические числа.
     "max_size_mb": 8,      # порог размера файла, МБ (было в коде 8, в этом доме 24 — свели к 8)
@@ -77,8 +77,7 @@ DEFAULT_SETTINGS = {
     "param_pick": [],          # пусто = все; иначе показываем только перечисленные имена
     "folders": [],          # полный список папок сканирования (первые две = поля «Папка1»/«Папка2»)
     "exclude": [],          # папки-исключения: НЕ читать вовсе
-    # Слово владельца 17.12.2026: политика разрешённых корней скана — ЕДИНЫЙ дом. Чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён.
-    "allowed_roots": ["D:", "Z:"],
+
     "db_dir": "",           # рабочая папка БАЗЫ (пусто = рядом, db\); можно увести на другой диск
     "db_mirror": [],        # папки-ЗЕРКАЛА базы: после каждого скана копия уезжает и туда
     "allow_network_db": False,  # V259: планировщику разрешены Z:-корни и запись в сетевую базу узла (гейт engine PLM_ALLOW_NETWORK_DB)
@@ -205,21 +204,19 @@ SETTINGS_SPEC = [
     # цикл `gvars` рисовал ВТОРОЕ поле того же ключа, а оба поля писали в один ключ по очереди.
     ("СКАН", "config_pro", "config.pro Creo (папки шаблонов и библиотеки)", "special", None, None),
     # --- группа: ПУТИ (V251, слово владельца: «полный список путей/папок сканирования») ---
-    # 🔴 V251: управление списком папок сканирования. Ключ реестра `scan_roots` — АЛИАС хранящегося
-    # ключа `folders` (его читают `engine.py`, `plm_scanner.py`, `plm_scheduler.py`, `plm_toolwin.py`),
-    # поэтому ПИШЕМ в `folders`, а НАЗЫВАЕМ/показываем `scan_roots` (один дом — один ключ).
-    # `effective_value` — фактические корни скана (нормализованные), а не пустая строка.
-    ("ПУТИ", "scan_roots", "папки сканирования (корни скана) — пишется в ключ `folders`", "list", None, None),
-    ("ПУТИ", "exclude", "папки-исключения (не читать вовсе)", "list", None, None),
-    ("ПУТИ", "allowed_roots", "разрешённые корни скана — политика дисков: чтение Z: только с разрешения владельца · запись только в локальную базу · UNC запрещён", "list", None, None),
-    ("ПУТИ", "db_mirror", "папки-зеркала базы (копия после каждого скана)", "list", None, None),
-    ("ПУТИ", "template_folders", "папки шаблонов Creo (работает, только если `config_pro` пуст)", "list", None, None),
-    ("ПУТИ", "service_models", "служебные стволы (модели без связей)", "list", None, None),
-    ("ПУТИ", "dump_raw_dir", "папка сырых дампов (пусто = дампы не пишутся)", "text", None, None),
-    ("ПУТИ", "dump_raw_limit", "сколько первых файлов дампить (0 = все)", "int", 0, 100),
+    # V266: единый ключ реестра `folders` — сканируется ровно то, что указано в нём,
+    # пропускается только `exclude`. Алиаса `scan_roots` и политики корней больше нет.
+    # `effective_value` — фактические папки скана (нормализованные), а не пустая строка.
+    ("ПУТИ", "folders", "Папки сканирования", "list", None, None),
+    ("ПУТИ", "exclude", "Папки исключения", "list", None, None),
+    ("ПУТИ", "db_mirror", "Зеркало базы", "list", None, None),
+    ("ПУТИ", "template_folders", "Папки шаблонов", "list", None, None),
+    ("ПУТИ", "service_models", "Служебные стволы", "list", None, None),
+    ("ПУТИ", "dump_raw_dir", "Папка сырых дампов", "text", None, None),
+    ("ПУТИ", "dump_raw_limit", "Лимит сырых дампов", "int", 0, 100),
     # V252: боевой узел для штатного обновления (plm_updater). Пусто = этот каталог.
-    ("ПУТИ", "update_target", "боевой узел PLM Reader для штатного обновления (пусто = этот каталог)", "text", None, None),
-    ("ПУТИ", "allow_network_db", "планировщику разрешены сетевые корни Z: и запись в сетевую базу узла (гейт engine PLM_ALLOW_NETWORK_DB)", "bool", None, None),
+    ("ПУТИ", "update_target", "Боевой узел обновления", "text", None, None),
+    ("ПУТИ", "allow_network_db", "Сетевая база", "bool", None, None),
     # --- группа: РАСПИСАНИЕ (V239, планировщик скана) ---
     ("РАСПИСАНИЕ", "schedule_enabled", "расписание скана: включено", "bool", None, None),
     ("РАСПИСАНИЕ", "schedule_time", "расписание скана: время (HH:MM)", "text", None, None),
@@ -342,15 +339,14 @@ def norm_path(s):
         s = os.path.dirname(s)
     return s
 
-KEY_ALIAS = {"scan_roots": "folders"}   # V251: реестр `scan_roots` пишет хранящий ключ `folders`
-PATH_KEYS = {"scan_roots", "exclude", "allowed_roots", "db_mirror", "template_folders",
+PATH_KEYS = {"folders", "exclude", "db_mirror", "template_folders",
              "service_models", "dump_raw_dir", "db_worker_urn"}
 
 
 def scan_roots_of(settings):
-    """V251: фактические папки сканирования (`scan_roots` → `folders`), нормализованные, без дублей."""
+    """V266: фактические папки сканирования (`folders`), нормализованные, без дублей."""
     out = []
-    for p in ((settings or {}).get("scan_roots") or (settings or {}).get("folders") or []):
+    for p in (settings or {}).get("folders") or []:
         p = norm_path(str(p)) if str(p or "").strip() else ""
         if p and p not in out:
             out.append(p)
@@ -376,10 +372,10 @@ def _effective_value(key, cur):
     (автоопределение). Z: не трогаем: локальная ветка автопоиска — папка инструмента.
     Явный путь владельца всегда главнее. V251: для PATH-списков — нормализованный фактический
     список (то, что реально читает сканер), а не сырые строки из файла."""
-    raw = cur.get(KEY_ALIAS.get(key, key), "")
+    raw = cur.get(key, "")
     if not isinstance(raw, (str, list)):
         return raw                     # int/bool — фактическое значение как есть (V251)
-    if key == "scan_roots":
+    if key == "folders":
         return ", ".join(scan_roots_of(cur))
     if key in PATH_KEYS and isinstance(raw, list):
         return ", ".join(norm_path(str(x)) for x in raw if str(x or "").strip())
@@ -535,7 +531,18 @@ def _settings_migrations():
         d["writer_gate"] = bool(d.get("writer_gate", DEFAULT_SETTINGS["writer_gate"]))
         return d
 
-    return {2: v1_to_v2, 3: v2_to_v3, 4: v3_to_v4, 5: v4_to_v5}
+    def v5_to_v6(d):
+        # v5 -> v6 (V266): политика корней снята, алиас `scan_roots` убран — единый ключ `folders`.
+        # Мягкий шаг: `scan_roots` переносим в `folders` без потери значений, `allowed_roots` вычищаем.
+        d.pop("allowed_roots", None)
+        legacy = d.pop("scan_roots", None)
+        if isinstance(legacy, list):
+            for p in legacy:
+                if p not in (d.get("folders") or []):
+                    d.setdefault("folders", []).append(p)
+        return d
+
+    return {2: v1_to_v2, 3: v2_to_v3, 4: v3_to_v4, 5: v4_to_v5, 6: v5_to_v6}
 def _validate_settings(out):
     """Мягкая проверка типов: что не число — умолчание + строка в лог (битый файл не роняет окно).
 
@@ -781,7 +788,7 @@ def save_settings_file(settings, path=None):
 
 
 # ── V233: механизмы создание/перенос/дополнение настроек (значения — только локально) ──
-_LIST_KEYS = ("folders", "exclude", "allowed_roots", "db_mirror", "service_models", "template_folders")
+_LIST_KEYS = ("folders", "exclude", "db_mirror", "service_models", "template_folders")
 
 
 def ensure_settings_file(path=None):
@@ -901,8 +908,8 @@ def settings_registry_json(settings=None):
                 default = ""
         entry = {"group": g, "key": k, "label": lab, "type": t,
                  "lo": lo, "hi": hi, "default": default,
-                 "value": cur.get(KEY_ALIAS.get(k, k), default),
-                 "storage_key": KEY_ALIAS.get(k, k)}
+                 "value": cur.get(k, default),
+                 "storage_key": k}
         # V250/V251: special-поля и ключи группы ПУТИ отдают фактическое значение
         # (для путей — то, что реально читает сканер; для чисел — само значение).
         if t == "special" or k in PATH_KEYS or g == "ПУТИ":
@@ -1031,7 +1038,7 @@ def update_settings(values=None, reset=None, path=None):
     backup = _backup_settings_file(path)
     changes = []
     for key, v in plan.items():
-        target = KEY_ALIAS.get(key, key)      # V251: `scan_roots` — алиас хранящего ключа `folders`
+        target = key                          # V266: единый ключ реестра, алиасов нет
         old = cur.get(target)
         if old != v:
             changes.append({"key": key, "storage_key": target, "from": old, "to": v})

@@ -174,14 +174,19 @@ async function cdpReady() {
     const stChk = await evaluate("(function(){ var tk = new URLSearchParams(location.search).get('token') || ''; " +
       "return fetch('/api/plm/settings', { headers: { 'X-Token': tk } }).then(function (r) { return r.json(); }).then(function (j) { " +
       "var keys = (j.entries || []).map(function (e) { return e.key; }); " +
+      "var need = { 'folders': 'ПАПКИ СКАНИРОВАНИЯ', 'exclude': 'ПАПКИ ИСКЛЮЧЕНИЯ', 'db_mirror': 'ЗЕРКАЛО БАЗЫ', 'template_folders': 'ПАПКИ ШАБЛОНОВ', 'service_models': 'СЛУЖЕБНЫЕ СТВОЛЫ' }; " +
       "var secs = Array.prototype.map.call(document.querySelectorAll('.st-sec[data-sec]'), function (e) { return e.getAttribute('data-sec'); }); " +
-      "var need = { 'scan_roots': 'ПАПКИ СКАНИРОВАНИЯ', 'exclude': 'ПАПКИ ИСКЛЮЧЕНИЯ', 'allowed_roots': 'РАЗРЕШЁННЫЕ КОРНИ' }; " +
+      "var heads = Array.prototype.map.call(document.querySelectorAll('.st-acc .st-head'), function (e) { return e.textContent; }); " +
       "var bad = [], sk = []; Object.keys(need).forEach(function (k) { if (keys.indexOf(k) >= 0) { if (secs.indexOf(need[k]) < 0) bad.push('блок ' + need[k] + ' не отрендерен при ключе в реестре'); } else { sk.push(k + ': нет в живом реестре (процесс старше правки)'); } }); " +
-      "if (secs.indexOf('ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ') < 0) bad.push('нет блока ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ'); " +
-      "return (bad.length ? 'FAIL: ' + bad.join(' | ') : 'OK') + (sk.length ? ' | SKIP ' + sk.join(', ') : '') + ' | блоки: ' + secs.join(' | '); }).catch(function (e) { return 'FAIL: ' + e.message; }); })()");
+      "if (secs.indexOf('Фактические пути сканирования') < 0) bad.push('нет блока Фактические пути сканирования'); " +
+      "heads.forEach(function (h) { if (!((h.indexOf('📁 ') === 0 || h.indexOf('📂 ') === 0) && / \\(\\d+\\)$/.test(h))) bad.push('формат: [' + h + '] код1: ' + h.codePointAt(0).toString(16)); }); " +
+      "return (bad.length ? 'FAIL: ' + bad.join(' | ') : 'OK') + (sk.length ? ' | SKIP ' + sk.join(', ') : '') + ' | папочки: ' + heads.join(' | '); }).catch(function (e) { return 'FAIL: ' + e.message; }); })()");
     console.log('settings блоки: ' + stChk);
     if (String(stChk).indexOf('FAIL') === 0) bad++;
-    const ops = await evaluate("(function(){ var s = document.querySelector('[data-sec=\"ПАПКИ ИСКЛЮЧЕНИЯ\"]'); if (!s) return 'skip: блока нет'; var row = s.querySelector('.st-row'); var a = s.querySelector('.st-add'); if (!a) return 'FAIL: нет кнопки добавить'; a.click(); if (!row.classList.contains('mod')) return 'FAIL: добавить не помечает строку'; var d = s.querySelector('.st-del'); if (!d) return 'FAIL: нет кнопки удалить'; d.click(); if (!row.classList.contains('mod')) return 'FAIL: удалить не помечает строку'; return 'OK: add/remove без POST'; })()");
+    const acc = await evaluate("(function(){ var s = document.querySelector('[data-sec=\"СКАН\"]'); if (!s) return 'skip: группы СКАН нет'; var h = s.querySelector('.st-head'); if (s.classList.contains('open')) h.click(); h.click(); if (!s.classList.contains('open')) return 'FAIL: клик по закрытой папочке не открыл'; var openn = document.querySelectorAll('.st-sec.st-acc.open').length; h.click(); if (s.classList.contains('open')) return 'FAIL: повторный клик не свернул'; return 'OK: папочка раскрылась/свернулась, single-open (открыто ' + openn + ')'; })()");
+    console.log('settings аккордеон: ' + acc);
+    if (String(acc).indexOf('FAIL') === 0) bad++;
+    const ops = await evaluate("(function(){ var s = document.querySelector('[data-sec=\"ПАПКИ ИСКЛЮЧЕНИЯ\"]'); if (!s) return 'skip: блока нет'; var row = s.querySelector('.st-row'); var a = s.querySelector('.st-add'); if (!a) return 'FAIL: нет кнопки добавить'; a.click(); if (!row.classList.contains('mod')) return 'FAIL: добавить не помечает строку'; var d = s.querySelector('.st-del'); if (!d) return 'FAIL: нет кнопки удалить'; d.click(); if (!row.classList.contains('mod')) return 'FAIL: удалить не помечает строку'; return 'OK: add/remove без POST (делегат на контейнере)'; })()");
     console.log('settings add/remove: ' + ops);
     if (String(ops).indexOf('FAIL') === 0) bad++;
   }

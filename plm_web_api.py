@@ -946,17 +946,16 @@ def scan_status():
 
 
 def _safe_roots(roots):
-    """Слово владельца 17.12.2026: разрешённые корни — ИЗ РЕЕСТРА (`allowed_roots`), не из кода. Политика дисков:
-    чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён.
-    Дефолт — из `DEFAULT_SETTINGS` того же дома, не из локального литерала."""
+    """V266 (нога P17): политики дисков нет — сканируется ровно то, что в `folders`.
+    Пропускается только `exclude`; UNC по-прежнему отбраковывается (контур V236).
+    Ключ `allowed_roots` удалён бэкендом (нога P16) — здесь его больше нет."""
     good, bad = [], []
     try:
         import plm_settings as _S
-        house = _S.DEFAULT_SETTINGS
         st = _S.load_settings_file() or {}
     except Exception:
-        house, st = {}, {}
-    allowed = {str(d).strip().upper() for d in (st.get("allowed_roots") or house.get("allowed_roots") or [])}
+        st = {}
+    excl = {str(d).strip().rstrip("\\").upper() for d in (st.get("exclude") or [])}
     for r in roots or []:
         s = str(r or "").strip()
         if not s:
@@ -964,10 +963,9 @@ def _safe_roots(roots):
         if s.upper().startswith("\\\\"):
             bad.append(s)
             continue
-        if s[:2].upper() in allowed:
-            good.append(s)
-        else:
-            bad.append(s)
+        if s.rstrip("\\").upper() in excl:
+            continue          # пропускается только exclude
+        good.append(s)
     return good, bad
 
 
@@ -975,10 +973,19 @@ def scan_start(roots=None, full=False, max_mb=8):
     if _network_db():
         return {"ok": False, "error": "База на сетевом диске Z: (только просмотр)"}
     roots = roots or []
+    if not roots:
+        try:
+            import plm_settings as _S
+            roots = _S.scan_roots_of(_S.load_settings_file())
+        except Exception:
+            roots = []
     good, bad = _safe_roots(roots)
-    if bad or not good:
-        return {"ok": False, "error": "скан запрещён: корни вне политики `allowed_roots` (реестр) · чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён",
-                "bad": bad, "allowed": good}
+    if bad:
+        return {"ok": False, "error": "скан запрещён: UNC отбраковывается (сканируется ровно то, что в `folders`)",
+                "bad": bad}
+    if not good:
+        return {"ok": False, "error": "пусто: `folders` не заполнены (или всё попало в `exclude`)",
+                "bad": bad}
     if _RUN["scan"] and _RUN["scan"].is_alive():
         return {"ok": False, "error": "скан уже идёт"}
 
@@ -1065,9 +1072,12 @@ def process_start(roots=None, full=False, max_mb=8, worker=True, phases=None, ba
     except Exception as e:
         return {"ok": False, "error": "корни скана: %s" % e}
     good, bad = _safe_roots(want)
-    if bad or not good:
-        return {"ok": False, "error": "старт запрещён: корни вне политики `allowed_roots` (реестр) · чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён",
-                "bad": bad, "allowed": good}
+    if bad:
+        return {"ok": False, "error": "старт запрещён: UNC отбраковывается (сканируется ровно то, что в `folders`)",
+                "bad": bad}
+    if not good:
+        return {"ok": False, "error": "пусто: `folders` не заполнены (или всё попало в `exclude`)",
+                "bad": bad}
     stop = threading.Event()
     _RUN["stop"] = stop
     n_stages = 4 if worker else 3
@@ -1827,6 +1837,9 @@ def workers_status():
     out = {"ok": True, "workers": [], "bands": {}, "sessions": []}
     try:
         kr = json.loads((AGENT_ROOT / "loop_watch" / "key_rule.json").read_text(encoding="utf-8"))
+        if kr.get("pointer") and kr.get("canonical_home"):
+            # V266 (нога P18, фикс BASELINE_DEBT): key_rule.json — указатель, bands — в canonical_home
+            kr = json.loads(Path(kr["canonical_home"]).read_text(encoding="utf-8"))
         out["bands"] = kr.get("bands") or {}
     except Exception as e:
         out["bands_error"] = str(e)

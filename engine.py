@@ -1150,37 +1150,12 @@ def _versioned(dbdir=None):
         return []
 
 
-def _network_roots_allowed():
-    """Разрешён ли поиск базы на сетевой шаре (Z:/UNC). По умолчанию — НЕТ.
-
-    Этап 2 (15.12.2026, слово владельца): работаем только с ЛОКАЛЬНОЙ базой
-    `D:\\AI\\tools\\plm_reader\\db\\`. Сетевую базу ищем лишь при явном флаге
-    `PLM_ALLOW_NETWORK_DB=1` (или `PLM_ALLOW_Z=1`).
-    """
-    return (os.environ.get("PLM_ALLOW_NETWORK_DB") == "1"
-            or os.environ.get("PLM_ALLOW_Z") == "1")
-
-
-def _is_network_root(path):
-    """Сетевой ли корень: UNC (`\\\\server\\share`) или диск `Z:` (шара владельца)."""
-    p = str(path or "")
-    if p.startswith("\\\\") or p.startswith("//"):
-        return True
-    return os.path.splitdrive(p)[0].upper() == "Z:"
-
-
 def network_blocked(path):
-    """Закрыт ли путь к базе без явного флага (закон §4.2). Дом флага — этот модуль.
-    Формы: UNC (`\\\\server\\share`), `//server/...`, `\\?\\Z:`, буква из
-    `PLM_NETWORK_DRIVES` (по умолчанию `Z:`). Локальные диски (в т.ч. %TEMP% на C:) — не сеть."""
-    p = str(path or "")
-    if not p:
-        return False
-    if _is_network_root(p):
-        return not _network_roots_allowed()
-    drives = {d.strip().upper().rstrip("\\:") + ":" for d in (os.environ.get("PLM_NETWORK_DRIVES") or "Z:").split(",") if d.strip()}
-    drive = os.path.splitdrive(p)[0].upper()
-    return drive in drives and not _network_roots_allowed()
+    """V266: искусственные блокировки дисков сняты — сканируется ровно то, что указано
+    в `folders`, пропускается только `exclude`. Функция сохранена только ради публичного
+    API (делегаты: `plm_web_api`, `analog_index_worker`, `geo_similarity_worker`,
+    `features_backfill_worker`) — всегда `False`, env-гейтов нет."""
+    return False
 
 
 def warehouse_db_dir():
@@ -1195,14 +1170,9 @@ def warehouse_db_dir():
         roots = scan_config()[0] or DEFAULT_ROOTS
     except Exception:                              # noqa: BLE001
         roots = DEFAULT_ROOTS
-    allow_net = _network_roots_allowed()
     for root in roots:
         r = str(root).rstrip("\\")
         if not r:
-            continue
-        if not allow_net and _is_network_root(r):
-            # Этап 2: сетевую базу (Z:/UNC) по умолчанию не ищем и НЕ статим —
-            # работаем только с локальной базой проекта.
             continue
         cand = os.path.join(r, "plm_reader", "db")
         if os.path.isdir(cand):
@@ -1234,17 +1204,12 @@ def _db_search_dirs():
     Папка `backup\\` НЕ включается (там копии для отката, не боевые).
     """
     out = []
-    allow_net = _network_roots_allowed()
     for d in (warehouse_db_dir(), os.path.dirname(DB), BASE_DIR, os.path.join(HERE, "db")):
-        if d and not allow_net and _is_network_root(d):
-            continue
         if d and os.path.isdir(d) and d not in out:
             out.append(d)
     # папка базы РЯДОМ СО СКЛАДОМ у КАЖДОГО корня (корней может быть несколько)
     try:
         for root in (scan_config()[0] or []):
-            if not allow_net and _is_network_root(root):
-                continue
             d = os.path.join(str(root).rstrip("\\"), "plm_reader", "db")
             if os.path.isdir(d) and d not in out:
                 out.append(d)
@@ -1950,19 +1915,7 @@ def _publish(draft, to_mirror=True):
             return None
     except Exception as _e:                      # noqa: BLE001
         log("publish: проверка links не удалась (%s) — продолжаю" % _e)
-    # 🔴 ГЕЙТ правила дисков (§4.2, дом флага `network_blocked` — engine.py:1158; раньше
-    # гейт был только в читалках/воркерах, напр. plm_web_api.py:108): публикация — только
-    # в локальную базу (`BASE_DIR`) или тестовую песочницу %TEMP%. Адресат вне
-    # (Z:/UNC, `D:\PTC\CREO-LOCAL-SETUP\TEMP\test_plm.db` из-за чужого TMPDIR) —
-    # честный ERROR в журнал и НИКАКОЙ попытки записи.
-    import tempfile
-    live = active_db()
-    _tmp_home = os.environ.get("TEMP") or tempfile.gettempdir()
-    if network_blocked(live) or not (
-            os.path.normcase(os.path.dirname(live)) == os.path.normcase(BASE_DIR)
-            or os.path.normcase(live).startswith(os.path.normcase(_tmp_home))):
-        log("publish: ERROR — адресат вне локальной базы (правило дисков): %s" % live, op="publish")
-        return None
+    # V266: гейт «правило дисков» снят — публикация идёт в активную базу, где бы она ни была.
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     d = _base_dir()
     os.makedirs(d, exist_ok=True)

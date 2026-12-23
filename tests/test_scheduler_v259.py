@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 r"""test_scheduler_v259.py — V259: планировщик и сетевые корни `Z:` (Вариант A).
 
-Проверяется БЕЗ открытия Z: (закон §4.2): только классификация корней и гейт флага.
-1) без гейта — scan берёт только D:-корни (прежнее поведение);
-2) по параметру `allow_network_db` — Z:-корни допускаются и флаг
-   `PLM_ALLOW_NETWORK_DB=1` выставлен ДО записи (дом флага — engine.network_blocked);
+Проверяется БЕЗ открытия Z: (закон §4.2): только список корней. V266: scan берёт
+ровно то, что в `folders`; гейтов, env-флагов и «разрешённых корней» нет.
+1) scan берёт ровно `folders` (Z:-папка из настроек — просто папка);
+2) `allow_network_db` не читается, флаг `PLM_ALLOW_NETWORK_DB` не выставляется;
 3) узел без дома Агента — фолбэк на `plm_web_api` (тот же контракт `scan_start`);
 4) миграция старой схемы сетевой базы `7 -> 12` на песочной БД: после миграции
    есть колонка `health.regen_state` (симптом краха: `no such column: regen_state`).
@@ -63,20 +63,19 @@ agent_settings.get = lambda k, d=None: {"scan_roots": [r"D:\AI\PROBA\models"]}.g
 sys.modules["settings"] = agent_settings
 fake_nav("plm_nav_api")
 
-# ── 1) без гейта: только D:, флаг не выставляется ──
+# ── 1) V266: scan берёт ровно `folders`, env-флаг не выставляется ──
 s.merge_settings({"allow_network_db": False, "folders": [r"Z:\PTC\Work"]}, path=str(settings_file), augment=True)
 CAPTURED.clear()
 PS._run_task_impl("scan")
-check("без_гейта_корни_только_D", CAPTURED and all(str(x).upper().startswith("D:") for x in CAPTURED[0]), str(CAPTURED[:1]))
-check("без_гейта_флаг_не_выставлен", os.environ.get("PLM_ALLOW_NETWORK_DB") != "1")
+check("scan_берёт_ровно_folders", CAPTURED and CAPTURED[0] == [r"Z:\PTC\Work"], str(CAPTURED[:1]))
+check("флаг_не_выставляется", os.environ.get("PLM_ALLOW_NETWORK_DB") is None)
 
-# ── 2) по параметру settings.json: Z: допускается, флаг выставлен до записи ──
+# ── 2) V266: `allow_network_db` больше не читается — Z: берётся из `folders` как есть ──
 s.merge_settings({"allow_network_db": True}, path=str(settings_file), augment=True)
 CAPTURED.clear()
 PS._run_task_impl("scan")
-check("по_параметру_Z_допущена", CAPTURED and any(str(x).upper().startswith("Z:") for x in CAPTURED[0]), str(CAPTURED[:1]))
-check("флаг_engine_до_записи", os.environ.get("PLM_ALLOW_NETWORK_DB") == "1")
-check("корень_агента_сохранён", any(str(x).upper().startswith("D:") for x in CAPTURED[0]), str(CAPTURED[:1]))
+check("параметр_не_нужен_Z_в_folders", CAPTURED and CAPTURED[0] == [r"Z:\PTC\Work"], str(CAPTURED[:1]))
+check("env_флаг_ни_на_что_не_влияет", os.environ.get("PLM_ALLOW_NETWORK_DB") is None)
 
 # ── 3) узел без дома Агента: фолбэк на plm_web_api ──
 sys.modules["plm_nav_api"] = None            # import plm_nav_api -> ImportError
@@ -110,12 +109,13 @@ finally:
 check("health.regen_state_после_миграции", "regen_state" in col_names, ",".join(col_names))
 check("запрос_regen_state_работает", ok_q)
 
-# ── 5) классификация гейта (дом правила — engine), Z: не открывается ──
+# ── 5) V266: блокировок нет — `network_blocked` сохранена только как API-заглушка ──
 NET_DB = r"Z:\PTC\CREO-START\plm_reader\db\plm_reader.db"
 os.environ.pop("PLM_ALLOW_NETWORK_DB", None)
-check("engine_блокирует_сетевую_базу_без_флага", engine.network_blocked(NET_DB))
+check("engine_ничего_не_блокирует", not engine.network_blocked(NET_DB))
 os.environ["PLM_ALLOW_NETWORK_DB"] = "1"
-check("engine_пропускает_по_флагу", not engine.network_blocked(NET_DB))
+check("env_флаг_ни_на_что_не_влияет", not engine.network_blocked(NET_DB))
+os.environ.pop("PLM_ALLOW_NETWORK_DB", None)
 
 print("RESULT: " + ("ALL OK" if not FAILS else "FAILS=%d" % len(FAILS)))
 sys.exit(1 if FAILS else 0)

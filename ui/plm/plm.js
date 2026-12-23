@@ -540,13 +540,13 @@
         '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button></div>' +
         // Этап 2: поле с сохранёнными корнями вместо промпта с дефолтом; корни — из scan_status.root_folders.
         '<input id="adm-roots" class="mono" style="width:100%;font-size:11px" value="' +
-        esc((d.root_folders || []).join('; ')) + '" placeholder="сохранённые корни scan_roots, через ;">' +
-        '<div class="btnrow"><button class="btn" id="adm-scan">Скан по сохранённым корням (apply)</button></div>' +
+        esc((d.root_folders || []).join('; ')) + '" placeholder="папки из настроек, через ;">' +
+        '<div class="btnrow"><button class="btn" id="adm-scan">Скан по сохранённым папкам (apply)</button></div>' +
         '<pre id="adm-out">—</pre></div>' +
         '<div class="panel"><h3>Правила безопасности</h3>' +
-        // Этап 2: формулировка сверена с _safe_roots (D:\ и Z:\ пропускаются, UNC — нет).
+        // Этап 2: формулировка сверена с _safe_roots (V266: гейтов дисков нет, UNC — отбраковывается).
         '<p class="badge warn">Чтение Z:\\ — только с разрешения владельца · запись — только в локальную базу · UNC запрещён</p>' +
-         '<p style="color:var(--muted);font-size:12px">Разрешённые корни скана: D:\\ и Z:\\; UNC отбраковывается. Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
+         '<p style="color:var(--muted);font-size:12px">Сканируется ровно то, что в «Папках сканирования», пропускается только исключение; UNC отбраковывается. Чтение — mode=ro. Запись — worker/scan с apply=true, в локальную базу.</p>' +
          '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div>' +
          // V252: блок «Обновление системы» — сверка версии и sha256 по version.json,
          // автобэкап перед заменой, пост-проверка с автооткатом (plm_updater).
@@ -568,7 +568,7 @@
       };
       $('adm-scan').onclick = function () {
         var roots = ($('adm-roots').value || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
-        if (!roots.length) { $('adm-out').textContent = 'нет корней — заполните поле scan_roots'; return; }
+        if (!roots.length) { $('adm-out').textContent = 'нет папок — заполните поле «Папки сканирования»'; return; }
         api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots } })
           .then(function (x) { $('adm-out').textContent = x.msg || 'запущено'; })
           .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
@@ -958,13 +958,17 @@
 
   // V251: списки путей — ключи реестра, которые рисуются многострочным полем в блоке
   // «ПУТИ / СПЕЦИАЛЬНЫЕ» (одиночные пути — обычное поле с фактическим значением).
-  var ST_PATH_KEYS = ['scan_roots', 'exclude', 'db_mirror', 'template_folders', 'service_models'];
+  // V266 (нога P17): единый ключ `folders` (политика `allowed_roots` снята бэкендом); подписи — только русский label.
+  var ST_PATH_KEYS = ['folders', 'exclude', 'db_mirror', 'template_folders', 'service_models'];
   // Слово владельца 17.12.2026: редактируемые списки — заголовки блоков; сами значения только из реестра (d.entries).
   var ST_LIST_SECS = [
-    ['scan_roots', 'data-sec="ПАПКИ СКАНИРОВАНИЯ"', 'ПАПКИ СКАНИРОВАНИЯ'],
-    ['exclude', 'data-sec="ПАПКИ ИСКЛЮЧЕНИЯ"', 'ПАПКИ ИСКЛЮЧЕНИЯ'],
-    ['allowed_roots', 'data-sec="РАЗРЕШЁННЫЕ КОРНИ"', 'РАЗРЕШЁННЫЕ КОРНИ'],
+    ['folders', 'data-sec="ПАПКИ СКАНИРОВАНИЯ"', 'Папки сканирования'],
+    ['exclude', 'data-sec="ПАПКИ ИСКЛЮЧЕНИЯ"', 'Папки исключения'],
+    ['db_mirror', 'data-sec="ЗЕРКАЛО БАЗЫ"', 'Зеркало базы'],
+    ['template_folders', 'data-sec="ПАПКИ ШАБЛОНОВ"', 'Папки шаблонов'],
+    ['service_models', 'data-sec="СЛУЖЕБНЫЕ СТВОЛЫ"', 'Служебные стволы'],
   ];
+  var ST_ORDER = ['ПУТИ', 'СКАН', 'РАСПИСАНИЕ', 'ПОКАЗ', 'СБОРКА', 'ПРЕВЬЮ', 'ПАРАМЕТРЫ', 'СТОЛБЦЫ', 'БАЗА', 'ЛОГ'];
   var ST_LIST_KEYS = ST_LIST_SECS.map(function (p) { return p[0]; });
   function stVal(v) {
     if (Array.isArray(v)) return v.join(', ');
@@ -1019,12 +1023,37 @@
     });
     document.querySelectorAll('.st-sec').forEach(function (sec) {
       sec.classList.toggle('hidden', !sec.querySelector('.st-row:not(.hidden)'));
+      // V266 (нога P17): поиск не ломает аккордеон — секция с совпадениями раскрывается
+      if (q && !sec.classList.contains('hidden')) sec.classList.add('open');
     });
     if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
   }
-  // Этап 2: корни для скана — тот же источник, что и блок ПУТИ (реестр scan_roots).
+  // V266 (нога P17): «папочка» — заголовок 📁/📂 с числом N; открыта ровно одна (родитель списка остаётся открытым).
+  function stHead(name, n) {
+    return '<h4 class="st-head" data-name="' + esc(name) + '">📁 ' + esc(name) + ' (' + n + ')</h4>';
+  }
+  function stHeadNum(sec) {
+    if (!sec || !sec.dataset.name) return;
+    var n = sec.querySelector(':scope > .st-body > .st-list') ? sec.querySelectorAll('.st-item').length
+      : sec.querySelectorAll('.st-row').length;
+    sec.dataset.n = n;
+    var h = sec.querySelector('.st-head');
+    if (h) h.textContent = (sec.classList.contains('open') ? '📂 ' : '📁 ') + sec.dataset.name + ' (' + n + ')';
+  }
+  function stToggle(sec) {
+    if (!sec) return;
+    if (sec.classList.contains('open')) { sec.classList.remove('open'); stHeadNum(sec); return; }
+    var anc = [], p = sec.parentElement;
+    while (p) { if (p.classList && p.classList.contains('st-acc')) anc.push(p); p = p.parentElement; }
+    document.querySelectorAll('.st-sec.st-acc.open').forEach(function (s) {
+      if (s !== sec && anc.indexOf(s) < 0) s.classList.remove('open');
+    });
+    sec.classList.add('open');
+    stHeadNum(sec);
+  }
+  // Этап 2: папки для скана — тот же источник, что и блок ПУТИ (реестр `folders`).
   function savedScanRoots(d) {
-    var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
+    var saved = (d.entries || []).filter(function (e) { return e.key === 'folders'; })[0] || {};
     return Array.isArray(saved.value) ? saved.value.filter(function (x) { return String(x || '').trim(); }) : [];
   }
   // Строка списка (элемент значения ключа-массива) и блок-секция редактируемого списка.
@@ -1034,111 +1063,118 @@
   }
   function stListBlock(e, secAttr, secName) {
     var cur = Array.isArray(e.value) ? e.value : [];
-    var html = '<div class="st-sec" ' + secAttr + '><h4>' + esc(secName) + '</h4>';
-    html += '<div class="st-row st-list" data-key="' + esc(e.key) + '" data-type="list" data-sec="' + esc(secName) + '">' +
-      '<div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
-      ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span>' +
-      (e.effective_value && e.effective_value !== e.value ? ' <span class="st-eff">факт.: ' + esc(e.effective_value) + '</span>' : '') +
-      '</div><div class="st-items">' + cur.map(stItem).join('') +
-      '</div><button class="mini st-add" type="button">добавить</button></div></div>';
+    var html = '<div class="st-sec st-acc st-list-sec" ' + secAttr + ' data-name="' + esc(secName) +
+      '"><h4 class="st-head" data-name="' + esc(secName) + '">📁 ' + esc(secName) + ' (' + cur.length + ')</h4>' +
+      '<div class="st-body"><div class="st-row st-list" data-key="' + esc(e.key) + '" data-type="list" data-sec="' + esc(secName) + '">' +
+      '<div class="st-lab">' + esc(e.label) + '</div><div class="st-items">' + cur.map(stItem).join('') +
+      '</div><button class="mini st-add" type="button">добавить</button></div></div></div>';
     return html;
   }
   function pathsBlock(d) {
     var a = d.scan_roots_actual || {};
     var roots = a.roots || [];
     var top = a.top_roots || [];
-    var saved = (d.entries || []).filter(function (e) { return e.key === 'scan_roots'; })[0] || {};
+    var saved = (d.entries || []).filter(function (e) { return e.key === 'folders'; })[0] || {};
     var savedStr = Array.isArray(saved.value) ? saved.value.join(' · ') : stVal(saved.value);
-    var html = '<div class="st-sec st-actual" data-sec="СПЕЦ"><h4>Фактические пути сканирования</h4>';
-    html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
-      '<b>scan_roots</b> — сохранённые: ' + esc(savedStr || stVal(saved.effective_value)) + '</div></div>';
-    html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+    var n = 4 + roots.length + top.length;
+    var html = '<div class="st-sec st-acc st-actual" data-sec="Фактические пути сканирования" data-name="Фактические пути сканирования" data-n="' + n + '">' +
+      stHead('Фактические пути сканирования', n) + '<div class="st-body">';
+    html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">Папки сканирования — сохранённые: ' +
+      esc(savedStr || stVal(saved.effective_value)) + '</div></div>';
+    html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">' +
       '<button class="mini" id="st-scan">СКАНИРОВАТЬ</button>' +
-      '<span class="sub" id="st-scan-state">по сохранённым корням · apply=true · запись только в локальную базу</span>' +
+      '<span class="sub" id="st-scan-state">по папкам из настроек · apply=true · запись в локальную базу · UNC запрещён · Z: — только с разрешения владельца</span>' +
       '</div></div>';
     if (a.ok) {
-      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
-        '<b>путей в базе</b> — ' + (a.rows || 0) + ' · дерево папок: ' + (a.folders_rows || 0) + '</div></div>';
+      html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">' +
+        'путей в базе — <span class="st-eff">' + (a.rows || 0) + '</span> · дерево папок — <span class="st-eff">' + (a.folders_rows || 0) + '</span></div></div>';
       roots.forEach(function (r) {
-        html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+        html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">' +
           esc(r.root) + ' — <span class="st-eff">' + (r.rows || 0) + '</span></div></div>';
       });
-      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
-        '<b>top_roots</b> — что реально лежит в базе по последнему скану ' +
+      html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">' +
+        'по последнему скану — что реально лежит в базе ' +
         '<span class="st-def">(цифры меняются только после скана)</span></div></div>';
       top.forEach(function (t) {
-        html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">' +
+        html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">' +
           esc(t.root) + ' — <span class="st-eff">' + t.rows + '</span></div></div>';
       });
     } else {
-      html += '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">база: ' +
+      html += '<div class="st-row st-static" data-key="folders"><div class="st-lab">база: ' +
         esc(a.error || 'нет данных') + '</div></div>';
     }
-    html += '</div>';
+    html += '</div></div>';
     return html;
   }
   function loadSettings() {
     api('/api/plm/settings').then(function (d) {
-      var entries = d.entries || [];
-      var groups = {}, order = [];
-      entries.forEach(function (e) {
-        if (ST_LIST_KEYS.indexOf(e.key) >= 0) return;
-        var g = (e.type === 'special' || e.group === 'ПУТИ') ? 'СПЕЦ' : e.group;
-        if (!groups[g]) { groups[g] = []; order.push(g); }
-        groups[g].push(e);
+    var entries = d.entries || [];
+    var groups = {}, order = [];
+    entries.forEach(function (e) {
+      var g = e.group || 'ПРОЧЕЕ';
+      if (!groups[g]) { groups[g] = []; order.push(g); }
+      groups[g].push(e);
+    });
+    var orderFinal = ST_ORDER.filter(function (g) { return groups[g]; });
+    order.forEach(function (g) { if (orderFinal.indexOf(g) < 0) orderFinal.push(g); });
+    var byKey = {};
+    entries.forEach(function (e) { byKey[e.key] = e; });
+    var html = '<div class="st-panel"><div class="st-bar">' +
+      '<input id="st-search" type="search" placeholder="поиск по описанию или ключу…">' +
+      '<button class="mini" id="st-save">Сохранить</button>' +
+      '<button class="mini" id="st-resetall">Сбросить к умолчанию</button>' +
+      '<span class="sub" id="st-count">—</span></div>';
+    orderFinal.forEach(function (g) {
+      html += '<div class="st-sec st-acc" data-sec="' + esc(g) + '" data-name="' + esc(g) + '" data-n="' + groups[g].length + '">' +
+        stHead(g, groups[g].length) + '<div class="st-body">';
+      groups[g].forEach(function (e) {
+        var p = ST_LIST_SECS.filter(function (x) { return x[0] === e.key; })[0];
+        if (p) { html += stListBlock(e, p[1], p[2]); return; }
+        // V266 (нога P17): в строке — только русский label и значение (без имён ключей, без «умолч./факт.»)
+        html += '<div class="st-row" data-key="' + esc(e.key) + '" data-type="' + esc(e.type) +
+          '" data-sec="' + esc(g) + '"><div class="st-lab">' + esc(e.label) + '</div>' + stField(e) + '</div>';
       });
-      var orderFinal = order.filter(function (g) { return g !== 'СПЕЦ'; });
-      orderFinal.push('СПЕЦ');
-      var byKey = {};
-      entries.forEach(function (e) { byKey[e.key] = e; });
-      var gname = { 'ПРЕВЬЮ': 'Превью / 3D', 'СПЕЦ': 'ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ' };
-      var html = '<div class="st-panel"><div class="st-bar">' +
-        '<input id="st-search" type="search" placeholder="поиск по ключу или описанию…">' +
-        '<button class="mini" id="st-save">Сохранить</button>' +
-        '<button class="mini" id="st-resetall">Сбросить к умолчанию</button>' +
-        '<span class="sub" id="st-count">—</span></div>';
-      ST_LIST_SECS.forEach(function (p) {
-        if (byKey[p[0]]) html += stListBlock(byKey[p[0]], p[1], p[2]);
+      html += '</div></div>';
+    });
+    html += pathsBlock(d);
+    html += '<div class="st-note">Запись — POST /api/plm/settings: валидация по реестру, ' +
+      'бэкап settings.json.pre_*, сброс к умолчанию. Текущие значения — из settings.json.</div></div>';
+    $('content').innerHTML = html;
+    // V266 (нога P17): делегирование на контейнере — устойчиво к перерисовке после loadSettings;
+    // «добавить»/«удалить» меняют значение ключа (массив) и помечают строку mod;
+    // отдельного API нет — сохранение идёт тем же POST /api/plm/settings (apply=true).
+    if (!window.__stDeleg) {
+      window.__stDeleg = true;
+      $('content').addEventListener('change', function (e) {
+        var row = e.target.closest('.st-row');
+        if (row) row.classList.add('mod');
       });
-      html += pathsBlock(d);
-      orderFinal.forEach(function (g) {
-        html += '<div class="st-sec" data-sec="' + esc(gname[g] || g) + '"><h4>' + esc(gname[g] || g) + '</h4>';
-        groups[g].forEach(function (e) {
-          html += '<div class="st-row" data-key="' + esc(e.key) + '" data-type="' + esc(e.type) +
-            '" data-sec="' + esc(g) + '"><div class="st-lab"><b>' + esc(e.key) + '</b> — ' + esc(e.label) +
-            ' <span class="st-def">умолч.: ' + esc(stVal(e.default)) + '</span>' +
-            (e.effective_value && e.effective_value !== e.value ? ' <span class="st-eff">факт.: ' + esc(e.effective_value) + '</span>' : '') +
-            '</div>' + stField(e) + '</div>';
-        });
-        html += '</div>';
-      });
-      html += '<div class="st-note">Запись — POST /api/plm/settings: валидация по реестру, ' +
-        'бэкап settings.json.pre_*, сброс к умолчанию. Текущие значения — из settings.json.</div></div>';
-      $('content').innerHTML = html;
-      document.querySelectorAll('.st-row .st-in').forEach(function (inp) {
-        inp.addEventListener('change', function () { inp.closest('.st-row').classList.add('mod'); });
-      });
-      // Добавить/удалить — меняют значение ключа (массив) и помечают строку mod;
-      // отдельного API нет — сохранение идёт тем же POST /api/plm/settings (apply=true).
-      document.querySelectorAll('.st-list .st-add').forEach(function (btn) {
-        btn.onclick = function () {
-          var row = btn.closest('.st-row');
-          var wrap = row.querySelector('.st-items');
+      $('content').addEventListener('click', function (e) {
+        var head = e.target.closest('.st-head');
+        if (head) { stToggle(head.closest('.st-sec')); return; }
+        var del = e.target.closest('.st-del');
+        if (del) {
+          var row = del.closest('.st-row');
+          del.closest('.st-item').remove();
+          row.classList.add('mod');
+          stHeadNum(row.closest('.st-sec'));
+          return;
+        }
+        var add = e.target.closest('.st-add');
+        if (add) {
+          var r = add.closest('.st-row');
+          var wrap = r.querySelector('.st-items');
           wrap.insertAdjacentHTML('beforeend', stItem(''));
-          row.classList.add('mod');
+          r.classList.add('mod');
+          stHeadNum(r.closest('.st-sec'));
           var inp = wrap.lastElementChild.querySelector('.st-in');
-          inp.addEventListener('change', function () { row.classList.add('mod'); });
-          inp.focus();
-        };
+          if (inp) inp.focus();
+        }
       });
-      document.querySelectorAll('.st-list .st-del').forEach(function (btn) {
-        btn.onclick = function () {
-          var row = btn.closest('.st-row');
-          btn.closest('.st-item').remove();
-          row.classList.add('mod');
-        };
-      });
-      $('st-search').addEventListener('input', filterSt);
+    }
+    $('st-search').addEventListener('input', filterSt);
+    var putOpen = document.querySelector('.st-sec[data-sec="ПУТИ"]');
+    if (putOpen) stToggle(putOpen);
       $('st-save').onclick = function () {
         var rows = Array.prototype.slice.call(document.querySelectorAll('.st-row.mod'));
         if (!rows.length) { toast('нет изменённых настроек'); return; }
@@ -1166,9 +1202,9 @@
       // /api/plm/process/stop для конвейера). Старый механизм — требует правки.
       var scanRoots = savedScanRoots(d);
       $('st-scan').onclick = function () {
-        if (!scanRoots.length) { toast('журнал: нет сохранённых корней — заполните scan_roots'); return; }
-        if (!confirm('Сканировать сохранённые корни?\n' + scanRoots.join('\n') +
-          '\napply=true · запись только в локальную базу')) return;
+        if (!scanRoots.length) { toast('журнал: нет папок — заполните «Папки сканирования»'); return; }
+        if (!confirm('Сканировать папки из настроек?\n' + scanRoots.join('\n') +
+          '\napply=true · запись в локальную базу')) return;
         api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: scanRoots } })
           .then(function (x) {
             toast('журнал: скан — ' + (x.msg || 'запущено') + ' · ' + scanRoots.join('; '));

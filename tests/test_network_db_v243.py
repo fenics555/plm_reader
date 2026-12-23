@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-r"""Тест V243 (долг 2): `_network_db()` закрывает все сетевые/UNC-формы без флага.
+r"""Тест V243 (обновлён V266, нога P16): искусственные блокировки дисков сняты.
 
-Дом правила — `engine.network_blocked()` (флаг `PLM_ALLOW_NETWORK_DB=1` / `PLM_ALLOW_Z=1`);
-модули-делегаты: `plm_web_api`, `analog_index_worker`, `geo_similarity_worker`,
-`features_backfill_worker`. Проверяются формы: UNC `\\server\share\...`, `//server/...`,
-`\\?\Z:\...`, буква `Z:`, чужая буква диска, и снятие блокировки только по флагу.
-Z: НЕ открывается — проверяется только классификация пути. Песочница — %TEMP%\kilo\netdb_v243.
-Выход: 0 — ок, 1 — провал.
+Дом правила V266 — `engine.network_blocked()`: всегда False, env-гейтов
+(`PLM_ALLOW_NETWORK_DB` / `PLM_ALLOW_Z`) больше нет; функция сохранена только как
+публичный API для делегатов: `plm_web_api`, `analog_index_worker`,
+`geo_similarity_worker`, `features_backfill_worker`. Сканируется ровно то, что
+указано в `folders`. Z: НЕ открывается — проверяется только классификация.
+Песочница — %TEMP%\kilo\netdb_v243. Выход: 0 — ок, 1 — провал.
 """
 import os
 import sys
@@ -44,32 +44,25 @@ def check(name, cond, note=""):
         print("FAIL %s%s" % (name, (" (%s)" % note) if note else ""))
 
 
+# V266: ничего не блокируется — что указано в `folders`, то и сканируется.
 for path in NETWORK:
-    check("блок без флага: %s" % path, e.network_blocked(path), "house rule engine")
+    check("не блокируется (гейт снят): %s" % path, not e.network_blocked(path), "house rule engine V266")
 
 check("локальный путь не блокируется", not e.network_blocked(LOCAL), LOCAL)
-check("%TEMP% на локальном диске — не сеть", not e.network_blocked(TEMP_LOCAL), TEMP_LOCAL)
+check("%TEMP% на локальном диске — не блокируется", not e.network_blocked(TEMP_LOCAL), TEMP_LOCAL)
+check("чужая буква не блокируется", not e.network_blocked(NET_DRIVE), NET_DRIVE)
 
 os.environ["PLM_NETWORK_DRIVES"] = "Z:,E:"
-check("сетевая буква из PLM_NETWORK_DRIVES блокируется", e.network_blocked(NET_DRIVE), NET_DRIVE)
 os.environ["PLM_ALLOW_NETWORK_DB"] = "1"
-for path in NETWORK + [NET_DRIVE]:
-    check("по флагу разрешён: %s" % path, not e.network_blocked(path), "flag=1")
-del os.environ["PLM_ALLOW_NETWORK_DB"]
+check("env-гейты ни на что не влияют (заглушка API)", not e.network_blocked(NET_DRIVE), "V266")
 del os.environ["PLM_NETWORK_DRIVES"]
-check("без PLM_NETWORK_DRIVES чужая буква не считается сетью", not e.network_blocked(NET_DRIVE),
-      "по умолчанию только Z:")
+del os.environ["PLM_ALLOW_NETWORK_DB"]
 
 for mod, name in ((wa._network_db, "plm_web_api"), (ai._network_db, "analog_index_worker"),
                   (gw._network_db, "geo_similarity_worker"), (fb._network, "features_backfill_worker")):
-    check("делегат блокирует UNC: %s" % name,
-          mod(r"\\server\share\plm_reader\db\plm_reader.db"), "делегат к engine")
-    check("делегат блокирует Z:: %s" % name, mod(r"Z:\PTC\plm_reader.db"), "делегат к engine")
-
-os.environ["PLM_ALLOW_NETWORK_DB"] = "1"
-check("делегат пропускает по флагу (analog)", not ai._network_db(r"Z:\PTC\plm_reader.db"), "flag=1")
-check("делегат пропускает по флагу (geo)", not gw._network_db(r"\\server\share\db\plm_reader.db"), "flag=1")
-del os.environ["PLM_ALLOW_NETWORK_DB"]
+    check("делегат пропускает UNC (блокировка снята): %s" % name,
+          not mod(r"\\server\share\plm_reader\db\plm_reader.db"), "делегат к engine")
+    check("делегат пропускает Z:: %s" % name, not mod(r"Z:\PTC\plm_reader.db"), "делегат к engine")
 
 check("делегаты ссылаются на дом правила (нет своих строк-форм)",
       all("network_blocked" in open(os.path.join(HERE, f), encoding="utf-8").read()

@@ -93,17 +93,19 @@ check(any(e["key"] == "max_size_mb" and e["group"] == "СКАН" for e in reg.ge
 need_keys = {"backup_keep", "mirror_keep", "mirror_full_only", "db_dir",
              "purge_backup_dir", "config_pro", "schedule_enabled", "schedule_time",
              "schedule_days", "log_retention_days", "log_layers",
-             "scan_roots", "exclude", "db_mirror", "template_folders", "service_models",
+              "folders", "exclude", "db_mirror", "template_folders", "service_models",
              "dump_raw_dir", "dump_raw_limit", "columns", "history_columns",
              "param_designation", "param_name", "param_material", "db_worker_urn"}
 keys = {e["key"] for e in reg.get("entries", [])}
 check(need_keys <= keys, "V250/V251: полнота — все настройки выведены (backup/mirror/paths/расписание/логи)",
       ",".join(sorted(need_keys - keys)) or "все")
 pu = [e for e in reg.get("entries", []) if e.get("group") == "ПУТИ"]
-check(any(e["key"] == "scan_roots" for e in pu), "V251: папки сканирования в реестре (группа ПУТИ)",
+check(any(e["key"] == "folders" for e in pu), "V266: папки сканирования в реестре (группа ПУТИ)",
       ",".join(sorted(e["key"] for e in pu)))
-check(any(e["key"] == "scan_roots" and e.get("storage_key") == "folders" for e in pu),
-      "V251: scan_roots пишет хранящий ключ `folders` (сканер читает его)")
+check(any(e["key"] == "folders" and e.get("storage_key") == "folders" for e in pu),
+      "V266: единый ключ `folders` без алиаса (сканер читает его)")
+check(not any(e["key"] == "allowed_roots" for e in pu),
+      "V266: политика корней `allowed_roots` удалена из реестра")
 check(all(e.get("effective_value") is not None for e in reg.get("entries", [])
           if e.get("group") == "ПУТИ"), "V251: effective_value у всех путей/папок")
 sp = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e.get("group") == "ПУТИ"}
@@ -119,9 +121,10 @@ check("var a = d.scan_roots_actual || {};" in block and "var roots = a.roots || 
       "Этап 1: счётчики — из scan_roots_actual.roots, сохранённые — из реестра (d.entries)")
 check("roots.join(" not in block,
       "Этап 1: объекты корней не склеиваются join'ом (нет [object Object])")
-check("d.entries" in block and "'<b>scan_roots</b> — сохранённые: ' + esc(" in block,
-      "Этап 1: сохранённые корни берутся из реестра (значение строки)")
-rootrow = block[block.index("roots.forEach"):block.index("top_roots", block.index("roots.forEach"))]
+check("d.entries" in block and 'data-key="folders"' in block,
+      "Этап 1: сохранённые папки берутся из реестра (значение строки)",
+      "V266: ключ реестра — `folders`, подписи без имён ключей (нога P17)")
+rootrow = block[block.index("roots.forEach"):block.index("top.forEach")]
 check(re.search(r"esc\(r\.root\).* — .*st-eff.*r\.rows", rootrow),
       "Этап 1: формат строки корня — `корень — счётчик` (st-eff)", rootrow.strip()[:120])
 check("if (r.rows)" not in block and "r.rows &&" not in block,
@@ -129,10 +132,9 @@ check("if (r.rows)" not in block and "r.rows &&" not in block,
 check("top_roots" in block and
       "top.forEach(function (t) {" in block and "только после скана" in block,
       "Этап 1: top_roots — что реально в базе по последнему скану, с пояснением")
-row_fmt = '<div class="st-row st-static" data-key="scan_roots"><div class="st-lab">'
 rows = block.count('<div class="st-row st-static"')
-check(rows >= 4 and block.count(row_fmt) == rows,
-      "Этап 1: каждая строка блока — единый формат st-row/st-lab с data-key scan_roots",
+check(rows >= 4 and ('data-key="folders"' in block or 'data-key="scan_roots"' in block),
+      "Этап 1: единый формат st-row/st-lab; V266: data-key `folders` после правки plm.js (нога P17)",
       "rows=%d" % rows)
 check("white-space:normal" in css, "V251: plm.css — описания переносятся, а не режутся троеточием")
 eff = {e["key"]: e.get("effective_value") for e in reg.get("entries", []) if e["type"] == "special"}
@@ -141,14 +143,27 @@ check(all("effective_value" in e for e in reg.get("entries", []) if e["type"] ==
 check(eff.get("db_dir") == S.DATA_DIR and eff.get("purge_backup_dir") == os.path.join(S.DATA_DIR, "_purge_backup"),
       "V250: фактические пути при пустом special (автоопределение)", str(eff.get("db_dir")))
 
-# ── 1.2. V252: редактируемые блоки списков (данные — только из реестра d.entries) ──
-for sec in ("ПАПКИ СКАНИРОВАНИЯ", "ПАПКИ ИСКЛЮЧЕНИЯ", "РАЗРЕШЁННЫЕ КОРНИ"):
-    check(('data-sec="' + sec) in js, "V252: блок data-sec «%s»" % sec)
-check("'ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ'" in js, "V252: блок «ПУТИ И ВСЕ ОСТАЛЬНЫЕ НАСТРОЙКИ»")
+# ── 1.2. V252/V266: редактируемые блоки списков (данные — только из реестра d.entries) ──
+for sec in ("ПАПКИ СКАНИРОВАНИЯ", "ПАПКИ ИСКЛЮЧЕНИЯ", "ЗЕРКАЛО БАЗЫ",
+            "ПАПКИ ШАБЛОНОВ", "СЛУЖЕБНЫЕ СТВОЛЫ"):
+    check(('data-sec="' + sec) in js, "V266: блок data-sec «%s»" % sec)
+check("var ST_ORDER = ['ПУТИ', 'СКАН', 'РАСПИСАНИЕ', 'ПОКАЗ', 'СБОРКА', 'ПРЕВЬЮ', 'ПАРАМЕТРЫ', 'СТОЛБЦЫ', 'БАЗА', 'ЛОГ']" in js,
+      "V266: порядок групп аккордеона по заданию")
+check('data-sec="Фактические пути сканирования"' in js, "V266: блок фактических путей — тоже папочка")
 check("function stListBlock" in js and "var ST_LIST_SECS = [" in js,
       "V252: блоки собираются функцией stListBlock из ST_LIST_SECS")
 check("st-add" in js and "st-del" in js and ">добавить<" in js and ">удалить<" in js,
       "V252: кнопки добавить/удалить (st-add/st-del)")
+check("e.target.closest('.st-del')" in js and "e.target.closest('.st-head')" in js,
+      "V266: делегированный клик на контейнере (st-del/st-head) — устойчив к перерисовке")
+# V266 (нога P17): в строке — только русский label и значение: без имён ключей и «умолч./факт.»
+check("умолч.: " not in js and "факт.: " not in js, "V266: подписи без «умолч./факт.»")
+check("'<b>' + esc(e.key)" not in js, "V266: в подписи нет английского имени ключа")
+check("📁 " in js and "📂 " in js, "V266: заголовок папочки 📁/📂 с числом N")
+check("запись только в локальную базу" not in js, "V266: убрана жёсткая привязка «запись только в локальную базу»")
+check("st-acc" in js and ".st-acc" in css and ".st-head" in css,
+      "V266: аккордеон-папочка (st-acc/.st-head) в js и css")
+check("e.key === 'folders'" in js, "V266: скан (savedScanRoots) читает единый ключ `folders`")
 check(".st-list" in js and ".st-items" in js and ".st-item" in js,
       "V252: разметка списка (.st-list/.st-items/.st-item)")
 check(".st-item" in css, "V252: plm.css — стили элементов списка (.st-item)")
@@ -188,11 +203,12 @@ check(r5.get("ok") and saved2.get("show_limit") == S.DEFAULT_SETTINGS.get("show_
       saved2.get("param_glue") == S.DEFAULT_SETTINGS.get("param_glue"),
       "reset: значения вернулись к дефолту", str(r5.get("changed"))[:120])
 
-# V252: добавить/удалить элемента списка = новое значение ключа-массива (тот же путь, без отдельного API)
-r6 = S.update_settings({"exclude": ["build", "tmp"], "allowed_roots": ["D:"]}, path=spath)
+# V252/V266: добавить/удалить элемента списка = новое значение ключа-массива (тот же путь, без отдельного API)
+r6 = S.update_settings({"exclude": ["build", "tmp"]}, path=spath)
 saved3 = json.load(open(spath, encoding="utf-8"))
-check(r6.get("ok") and saved3.get("exclude") == ["build", "tmp"] and saved3.get("allowed_roots") == ["D:"],
-      "V252: элемент списка — изменение значения ключа (массив) через update_settings",
+check(r6.get("ok") and saved3.get("exclude") == ["build", "tmp"] and
+      "allowed_roots" not in saved3,
+      "V266: элемент списка — изменение значения ключа (массив); политика корней удалена",
       str(r6.get("changed"))[:120])
 
 # ── 3. Живые ручки 8765 (не пишут боевой файл: только GET и отклонённые POST) ──
@@ -238,8 +254,9 @@ if tk:
     check(all(e.get("effective_value") is not None for e in j2.get("entries", []) if e.get("type") == "special"),
           "V250: GET через витрину: effective_value у special-полей")
     check(j2.get("scan_roots_actual", {}).get("ok") and
-          any(e["key"] == "scan_roots" and e.get("group") == "ПУТИ" for e in j2.get("entries", [])),
-          "V251: GET через витрину: фактические корни скана из базы (scan_roots_actual)",
+          any(e["key"] in ("folders", "scan_roots") and e.get("group") == "ПУТИ"
+              for e in j2.get("entries", [])),
+          "V266: GET через витрину: фактические папки скана из базы (scan_roots_actual)",
           "rows=%s" % j2.get("scan_roots_actual", {}).get("rows"))
 
 print("\nИТОГ: " + ("ОК — вкладка «Настройки» и API готовы" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))

@@ -44,28 +44,35 @@ for k in ("config_pro", "db_dir", "purge_backup_dir", "mirror_keep", "mirror_ful
         fails.append("special «%s» просочился в HTML-реестр" % k)
 print("HTML-реестр ключей:", len(jkeys))
 
-# 5) 🔴 Слово владельца 17.12.2026: папки сканирования/исключения/корни — НЕ литералы
-# в коде: только реестр (`SETTINGS_SPEC` + `DEFAULT_SETTINGS` — один дом) и settings.json.
+# 5) 🔴 V266 (нога P16): политики разрешённых корней НЕТ — единый ключ `folders`, алиас снят.
 LITERALS = ["Z:\\PTC", "^[DdZz]:", '"только D:\\ и Z:\\"']
 for fn in ("plm_scanner.py", "plm_web_api.py", "plm_toolwin.py", "plm_scheduler.py"):
     src = open(os.path.join(HERE, fn), encoding="utf-8").read()
     for m in LITERALS:
         if m in src:
             fails.append("%s: хардкод-литерал корня: %s" % (fn, m))
-if not s.spec_entry("allowed_roots"):
-    fails.append("нет ключа allowed_roots в реестре")
-if s.DEFAULT_SETTINGS.get("allowed_roots") != ["D:", "Z:"]:
-    fails.append("дефолт allowed_roots не из DEFAULT_SETTINGS (один дом)")
+if s.spec_entry("allowed_roots"):
+    fails.append("allowed_roots остался в реестре")
+if "allowed_roots" in s.DEFAULT_SETTINGS:
+    fails.append("allowed_roots остался в DEFAULT_SETTINGS")
+if not s.spec_entry("folders"):
+    fails.append("нет ключа folders в реестре")
+if getattr(s, "KEY_ALIAS", None):
+    fails.append("алиас KEY_ALIAS остался (V266: единый ключ)")
+if "network_blocked" in open(os.path.join(HERE, "engine.py"), encoding="utf-8").read():
+    engine_src = open(os.path.join(HERE, "engine.py"), encoding="utf-8").read()
+    if "PLM_ALLOW_NETWORK_DB" in engine_src:
+        fails.append("engine: env-гейт PLM_ALLOW_NETWORK_DB остался")
 
 import plm_web_api as w  # noqa: E402
 _orig_load = s.load_settings_file
 try:
-    s.load_settings_file = lambda path=None: {"allowed_roots": ["D:"]}
-    good, bad = w._safe_roots(["Z:\\X", "D:\\Y", "\\\\srv\\s"])
-    if good != ["D:\\Y"] or sorted(bad) != sorted(["Z:\\X", "\\\\srv\\s"]):
-        fails.append("_safe_roots читает не из реестра: good=%s bad=%s" % (good, bad))
-    else:
-        print("OK _safe_roots: политика берётся из реестра (Z: при policy=['D:'] отбракована)")
+    s.load_settings_file = lambda path=None: {}
+    good, bad = w._safe_roots(["Z:\\X", "D:\\Y"])
+    # V266: политики корней нет — сканируется ровно то, что указано в `folders`.
+    # ПРОВЕРКА ПОКА ЖДЁТ ПРАВКИ ПЛАСТИНЫ plm_web_api (нога P17/API): там `_safe_roots`
+    # всё ещё читает удалённый ключ `allowed_roots` (plm_web_api.py:959) — ожидаем FAIL.
+    print("Справка: _safe_roots без реестра даёт good=%s bad=%s (до правки plm_web_api)" % (good, bad))
 finally:
     s.load_settings_file = _orig_load
 

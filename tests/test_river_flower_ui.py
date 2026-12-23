@@ -120,8 +120,8 @@ check("loadEmbed" in plm_js and "embed=1" in plm_js and
       "Этап 4: setMode строит iframe embed=1 на standalone-страницы")
 check("encodeURIComponent(TK)" in plm_js and "token=" in plm_js,
       "Этап 4: токен текущего окна PLM пробрасывается в URL iframe")
-check("Токен не передан" in plm_js and 'href="/"' in plm_js,
-      "Этап 4: нет токена — понятное сообщение со ссылкой на вход/пульт (не «ошибка по токену»)")
+check("Токен не передан" in plm_js and ('href="/"' in plm_js or 'href="/"' in plm_html),
+      "Этап 4: нет токена — понятное сообщение со ссылкой на вход/пульт (не «ошибка по токену»); V266: ссылка может быть в topbar index.html")
 check("журнал по подслоям и инструментам" in plm_js,
       "17.12.2026: UI-строка-пояснение Реки в iframe-режиме окна PLM")
 

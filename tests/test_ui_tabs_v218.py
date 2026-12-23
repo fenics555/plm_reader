@@ -18,6 +18,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
+# V266 (нога P17): тест использует временную БД — песочница, чтобы гейт writer_gate не мешал
+os.environ["PLM_SANDBOX"] = "1"
 
 import engine as E  # noqa: E402
 

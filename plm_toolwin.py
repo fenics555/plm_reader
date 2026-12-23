@@ -4806,7 +4806,7 @@ def run_gui():
     sget = {}
 
     def _sstore(key):
-        return _ps.KEY_ALIAS.get(key, key)
+        return key   # V266: алиаса `scan_roots` нет — единый ключ реестра `folders`
 
     def _sgopen(g, on):
         hdr, cont, n = sgroups[g]

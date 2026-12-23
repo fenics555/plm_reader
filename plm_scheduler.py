@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""plm_scheduler.py — суточное расписание PLM-действий. V259: Z:-корни и запись в сетевую
-базу узла — только по явному гейту `allow_network_db` (settings) / `PLM_ALLOW_NETWORK_DB=1`
-(дом флага — engine); без гейта — локальная база, как раньше.
+"""plm_scheduler.py — суточное расписание PLM-действий. V266: сканируется ровно то, что
+указано в `folders` (фактические папки из настроек), пропускается только `exclude` —
+без гейтов, env-флагов и «разрешённых корней».
 
 Хранение: data/plm_schedule.json. Тикер Агента/витрины plm_http запускает задания в HH:MM
 один раз в сутки (V239: проверка раз в минуту; защита от повтора в те же сутки, отказ в
@@ -153,21 +153,12 @@ def _run_task_impl(task):
                 st = _plm_mod("plm_settings").load_settings_file() or {}
             except Exception:
                 pass
-            allow_net = os.environ.get("PLM_ALLOW_NETWORK_DB") == "1" or bool((st or {}).get("allow_network_db"))
-            if allow_net and os.environ.get("PLM_ALLOW_NETWORK_DB") != "1":
-                os.environ["PLM_ALLOW_NETWORK_DB"] = "1"   # дом флага — engine.network_blocked; выставить ДО записи
             roots = []
             try:
-                import settings
-                roots = [r for r in (settings.get("scan_roots") or []) if str(r).upper().startswith("D:")]
+                # V266: ровно то, что в `folders`; без гейтов и фильтров по буквам дисков.
+                roots = _plm_mod("plm_settings").scan_roots_of(st) or []
             except Exception:
                 pass
-            if allow_net:
-                try:
-                    roots += [r for r in (_plm_mod("plm_settings").scan_roots_of(st) or [])
-                              if str(r).upper().startswith("Z:")]
-                except Exception:
-                    pass
             if not roots:
                 roots = [r"D:\AI\PROBA\models"]
             try:

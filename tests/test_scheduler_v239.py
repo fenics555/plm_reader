@@ -127,7 +127,7 @@ p3 = SANDBOX / "s_v3.json"
 with open(p3, "w", encoding="utf-8") as f:
     json.dump({"settings_version": 3, "max_size_mb": 24}, f)
 cfg = s.load_settings_file(str(p3))
-check("migration_v3_to_v4", cfg.get("settings_version") == 4
+check("migration_v3_to_v4", cfg.get("settings_version") == s.CURRENT_SETTINGS_VERSION  # V266: цепочка доходит до v6
       and cfg.get("schedule_time") == s.DEFAULT_SETTINGS["schedule_time"]
       and cfg.get("schedule_days") == s.DEFAULT_SETTINGS["schedule_days"],
       str(cfg.get("settings_version")))

@@ -108,8 +108,8 @@ try:
         fails.append("инкрементность: written=%s skipped=%s geo_skipped=%s"
                      % (r2.get("written"), r2.get("skipped"), r2.get("geo_skipped")))
 
-    if not AI._network_db(r"Z:\PTC\plm_reader.db"):
-        fails.append("Z: не распознано как сетевая база")
+    if AI._network_db(r"Z:\PTC\plm_reader.db"):
+        fails.append("Z: V266 — блокировка снята, _network_db обязан возвращать False")
     con.close()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

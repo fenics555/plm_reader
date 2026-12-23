@@ -103,13 +103,13 @@ class TestAuditFixesV220(unittest.TestCase):
             self.fail(f"connect() вызвал ошибку: {e}")
 
     def test_03_engine_publish_path(self):
-        """3. Публикация — только в песочнице %TEMP%; путь вне локальной базы закрыт (правило дисков)."""
+        """3. V266: гейт «правило дисков» снят — publish идёт в активную базу, ничего не блокируется."""
         import engine
-        # gate правила дисков: ядро не публикует по пути вне локальной базы (шара/чужая буква)
-        self.assertTrue(engine.network_blocked(r"Z:\PTC\CREO-START\plm_reader\db\plm_reader.db"),
-                        "чужая база на шаре должна быть закрыта для publish")
+        # V266: `network_blocked` — только API-заглушка (делегаты), всегда False
+        self.assertFalse(engine.network_blocked(r"Z:\PTC\CREO-START\plm_reader\db\plm_reader.db"),
+                         "блокировки дисков сняты (V266):publish никуда не закрыт")
         self.assertFalse(engine.network_blocked(self.db_path),
-                         "песочница %TEMP% — локальный путь, publish туда разрешён")
+                         "песочница %TEMP% — publish разрешён")
         # черновик публикуем с ЗАКРЫТЫМ подключением: на Windows os.replace по открытому
         # файлу даёт WinError 5 — именно это давало ERROR-строку в боевом журнале
         draft = os.path.join(self.test_dir, "draft.db")

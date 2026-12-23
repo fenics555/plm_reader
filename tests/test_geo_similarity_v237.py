@@ -131,8 +131,8 @@ try:
         fails.append("остановка не сработала: %s" % r3)
     if os.path.isfile(GW._stop_path(db)):
         fails.append("стоп-файл не удалён после остановки")
-    if not GW._network_db(r"Z:\PTC\plm_reader.db"):
-        fails.append("Z: не распознано как сетевая база")
+    if GW._network_db(r"Z:\PTC\plm_reader.db"):
+        fails.append("Z: V266 — блокировка снята, _network_db обязан возвращать False")
     con.close()
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

@@ -134,8 +134,8 @@ try:
     if os.path.isfile(AI._stop_path(db)):
         fails.append("стоп-файл не удалён после остановки")
 
-    if not AI._network_db(r"Z:\PTC\plm_reader.db"):
-        fails.append("Z: не распознано как сетевая база")
+    if AI._network_db(r"Z:\PTC\plm_reader.db"):
+        fails.append("Z: V266 — блокировка снята, _network_db обязан возвращать False")
 
     print("итог состояния:", json.dumps(AI.status(db), ensure_ascii=False))
     con.close()
