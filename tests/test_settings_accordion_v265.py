@@ -218,8 +218,10 @@ check("var ST_ORDER = ['ПУТИ', 'СКАН', 'РАСПИСАНИЕ', 'ПОКА
       "web: порядок групп по заданию (ST_ORDER)")
 check("function stHead" in js and "' (' + n + ')'" in js and "📂 " in js and "📁 " in js,
       "web: папочка 📁/📂 с числом N в заголовке")
-check("function stToggle" in js and "document.querySelectorAll('.st-sec.st-acc.open')" in js,
+check("function stToggle" in js and "document.querySelectorAll('.st-sec.open')" in js and "anc.indexOf(s) < 0" in js,
       "web: открыта ровно одна папочка (single-open), родитель списка остаётся")
+check("function stHideBody" in js and "stHideBody(s, s.classList.contains('open'))" in js and "putOpen" not in js,
+      "V266: старт — все папочки закрыты, корпус прячется атрибутом hidden (не зависит от кэша CSS)")
 check("e.target.closest('.st-del')" in js and "e.target.closest('.st-head')" in js,
       "web: делегированный клик st-del/st-head на контейнере, устойчив к перерисовке")
 check(".st-acc:not(.open) > .st-body{display:none}" in css, "web: закрытая папочка — тело скрыто")

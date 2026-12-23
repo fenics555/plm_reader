@@ -54,8 +54,8 @@ css = _read(os.path.join(PLM_UI, "plm.css"))
 api = _read(os.path.join(HOME, "plm_web_api.py"))
 nav = _read(os.path.join(AG, "plm_nav_api.py"))
 check('data-mode="settings"' in idx and "Настройки" in idx, "index.html: вкладка «Настройки»")
-check("V251" in idx, "V251: index.html: версия V251")
-check("?v=V251" in idx, "V251: index.html: сброс кэша по ?v=V251")
+check("V266" in idx, "V266: index.html: версия V266")
+check("?v=V266" in idx, "V266: index.html: сброс кэша по ?v=V266 (иначе браузер берёт старый plm.js/plm.css)")
 check("function loadSettings" in js and "/api/plm/settings" in js,
       "plm.js: loadSettings → /api/plm/settings")
 check("st-search" in js and "st-save" in js and "st-resetall" in js,

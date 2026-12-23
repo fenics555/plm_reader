@@ -1024,7 +1024,7 @@
     document.querySelectorAll('.st-sec').forEach(function (sec) {
       sec.classList.toggle('hidden', !sec.querySelector('.st-row:not(.hidden)'));
       // V266 (нога P17): поиск не ломает аккордеон — секция с совпадениями раскрывается
-      if (q && !sec.classList.contains('hidden')) sec.classList.add('open');
+      if (q && !sec.classList.contains('hidden')) { sec.classList.add('open'); stHideBody(sec, true); }
     });
     if ($('st-count')) $('st-count').textContent = 'строк: ' + n;
   }
@@ -1040,16 +1040,21 @@
     var h = sec.querySelector('.st-head');
     if (h) h.textContent = (sec.classList.contains('open') ? '📂 ' : '📁 ') + sec.dataset.name + ' (' + n + ')';
   }
+  function stHideBody(sec, open) {
+    var b = sec.querySelector(':scope > .st-body');
+    if (b) b.hidden = !open;
+  }
   function stToggle(sec) {
     if (!sec) return;
-    if (sec.classList.contains('open')) { sec.classList.remove('open'); stHeadNum(sec); return; }
+    if (sec.classList.contains('open')) { sec.classList.remove('open'); stHeadNum(sec); stHideBody(sec, false); return; }
     var anc = [], p = sec.parentElement;
-    while (p) { if (p.classList && p.classList.contains('st-acc')) anc.push(p); p = p.parentElement; }
-    document.querySelectorAll('.st-sec.st-acc.open').forEach(function (s) {
-      if (s !== sec && anc.indexOf(s) < 0) s.classList.remove('open');
+    while (p) { if (p.classList && p.classList.contains('st-sec')) anc.push(p); p = p.parentElement; }
+    document.querySelectorAll('.st-sec.open').forEach(function (s) {
+      if (s !== sec && anc.indexOf(s) < 0) { s.classList.remove('open'); stHeadNum(s); stHideBody(s, false); }
     });
     sec.classList.add('open');
     stHeadNum(sec);
+    stHideBody(sec, true);
   }
   // Этап 2: папки для скана — тот же источник, что и блок ПУТИ (реестр `folders`).
   function savedScanRoots(d) {
@@ -1063,8 +1068,8 @@
   }
   function stListBlock(e, secAttr, secName) {
     var cur = Array.isArray(e.value) ? e.value : [];
-    var html = '<div class="st-sec st-acc st-list-sec" ' + secAttr + ' data-name="' + esc(secName) +
-      '"><h4 class="st-head" data-name="' + esc(secName) + '">📁 ' + esc(secName) + ' (' + cur.length + ')</h4>' +
+     var html = '<div class="st-sec st-acc st-list-sec" ' + secAttr + ' data-name="' + esc(secName) +
+      '" data-n="' + cur.length + '"><h4 class="st-head" data-name="' + esc(secName) + '">📁 ' + esc(secName) + ' (' + cur.length + ')</h4>' +
       '<div class="st-body"><div class="st-row st-list" data-key="' + esc(e.key) + '" data-type="list" data-sec="' + esc(secName) + '">' +
       '<div class="st-lab">' + esc(e.label) + '</div><div class="st-items">' + cur.map(stItem).join('') +
       '</div><button class="mini st-add" type="button">добавить</button></div></div></div>';
@@ -1140,6 +1145,8 @@
     html += '<div class="st-note">Запись — POST /api/plm/settings: валидация по реестру, ' +
       'бэкап settings.json.pre_*, сброс к умолчанию. Текущие значения — из settings.json.</div></div>';
     $('content').innerHTML = html;
+    // V266: скрытие корпуса папочки через атрибут hidden — работает даже на старом кэше CSS
+    document.querySelectorAll('.st-sec').forEach(function (s) { stHideBody(s, s.classList.contains('open')); });
     // V266 (нога P17): делегирование на контейнере — устойчиво к перерисовке после loadSettings;
     // «добавить»/«удалить» меняют значение ключа (массив) и помечают строку mod;
     // отдельного API нет — сохранение идёт тем же POST /api/plm/settings (apply=true).
@@ -1173,8 +1180,8 @@
       });
     }
     $('st-search').addEventListener('input', filterSt);
-    var putOpen = document.querySelector('.st-sec[data-sec="ПУТИ"]');
-    if (putOpen) stToggle(putOpen);
+    // V266 (слово владельца 23.12.2026): аккордеон стартует полностью закрытым —
+    // сама раскрытая папочка одна, ничего не раскрывается автоматически.
       $('st-save').onclick = function () {
         var rows = Array.prototype.slice.call(document.querySelectorAll('.st-row.mod'));
         if (!rows.length) { toast('нет изменённых настроек'); return; }
