@@ -1,5 +1,8 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 24.12.2026 21:30 · **V271** — гейт импорта: `smoke_plm_reader.py` пункт 9 «Импорт всех .py из манифеста» (`importlib` в песочнице `PLM_SANDBOX=1` + временный `PLM_SETTINGS`, без GUI) — ловит мёртвые статические алиасы класса V269; pre-push (`plm_reader/.git/hooks/pre-push`) выставляет `PLM_SANDBOX=1` перед smoke с явной строкой лога.
+> · Причина: F401/F821 не видят присваивание `x = _ENGINE_MOD.missing_attr` — это не импорт и не имя; поймал только импорт модуля.
+
 > **Обновлено:** 24.12.2026 21:20 · **V270** — целостность «ничего не отбрасывать»: счётчики `_del_err` (DELETE в `_mig_2_to_3`, `plm_database.py:375`) и `_parse_err` (`outline_mm` в `plm_scanner.extract_matrices`, `:1108`); `log_line` в `plm_settings.py:626,785` и `plm_http.py:65`; `self._log` на `OSError` в `plm_api.py:219/235/250/256`; единый `plm_graph.topo_neighbors` (`:223`) подключён в `analog_index_worker.py:242` и `geo_similarity_worker.py:165` (дубль `graph_edges→links` снят) + `tests/test_topo_neighbors_v270.py`.
 > · Чинён блокер V269: 3 мёртвых статических алиаса в `plm_queries.py` (`service_models`/`published`/`norm_path`) — импорт `plm_queries` восстановлен (`IMPORT OK`).
 > · Тесты: 18/18 профильных зелёные + `test_no_grow_normal/full`; `ruff_check` F821=0; шара `Z:` не тронута; `debug\_smoke_v87.py` не запускался.

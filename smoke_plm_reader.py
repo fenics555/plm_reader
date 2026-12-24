@@ -389,9 +389,49 @@ check_geo.label = ("8. A2 (V237): sim_geo/sim_hash + blended (0.5/0.3/0.2) + FTS
                    "только %TEMP%, без Z:")
 
 
+def check_imports():
+    """9. V271: импорт КАЖДОГО .py из манифеста (ловит мёртвые статические алиасы, как V269)."""
+    import importlib
+    import shutil
+    vj = os.path.join(HERE, "version.json")
+    with open(vj, "r", encoding="utf-8-sig") as fh:
+        man = json.load(fh)
+    pys = [x for x in (man.get("files") or {})
+           if x.endswith(".py") and "/" not in x and x != "__init__.py"]
+    old = {k: os.environ.get(k) for k in ("PLM_SANDBOX", "PLM_SETTINGS")}
+    os.environ["PLM_SANDBOX"] = "1"
+    src = os.path.join(HERE, "settings", "settings.json")
+    if os.path.isfile(src):
+        setting_copy = os.path.join(BASE, "import_settings.json")
+        shutil.copy2(src, setting_copy)
+        os.environ["PLM_SETTINGS"] = setting_copy
+    bad = []
+    try:
+        for name in pys:
+            mod = name[:-3]
+            if mod == "smoke_plm_reader":
+                continue
+            try:
+                importlib.import_module(mod)
+            except Exception as exc:   # noqa: BLE001 — цель: собрать ВСЕ сбои импорта
+                bad.append("%s: %s" % (mod, exc))
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    report(check_imports.label, not bad,
+           "модулей=%d, ошибок=%d%s" % (len(pys), len(bad),
+                                        ("; " + " | ".join(bad[:5])) if bad else ""))
+
+
+check_imports.label = ("9. Импорт всех .py из манифеста (importlib в песочнице, без GUI)")
+
+
 def main():
     for fn in (check_db, check_backfill, check_http, check_page, check_contract,
-               check_migrate_versions, check_bridges, check_geo):
+               check_migrate_versions, check_bridges, check_geo, check_imports):
         try:
             fn()
         except Exception as exc:
