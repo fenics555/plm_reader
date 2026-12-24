@@ -21,7 +21,8 @@ plm_database.py — DATABASE: обслуживание базы ПЛМ (влад
     python plm_database.py check [--full] [--no-cache] — целостность + индексы + diff схемы + аудит данных
     python plm_database.py schema-snapshot          — снимок DDL схемы в JSON (перед миграцией)
     python plm_database.py ensure-indexes           — создать индексы на связующих колонках
-    python plm_database.py indexes                  — REINDEX + ANALYZE
+    python plm_database.py indexes                  — создать индексы (ensure_indexes)
+    python plm_database.py reindex                  — REINDEX + ANALYZE (функция reindex)
     python plm_database.py vacuum                   — сжать базу
     python plm_database.py backup                   — бэкап боевой базы
     python plm_database.py export-docs              — паспорт схемы + 4 Mermaid ER-диаграммы
@@ -2935,6 +2936,8 @@ if __name__ == "__main__":
         ensure_indexes(arg if (arg and not arg.startswith("--")) else None)
     elif cmd == "ensure-indexes":
         ensure_indexes(arg if (arg and not arg.startswith("--")) else None)
+    elif cmd == "reindex":
+        reindex(arg if (arg and not arg.startswith("--")) else None)
     elif cmd == "vacuum":
         vacuum()
     elif cmd == "backup":
