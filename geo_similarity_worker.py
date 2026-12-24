@@ -39,6 +39,8 @@ BUCKET_MM = 1.0
 STATE_FILE = ".geo_worker.json"
 STOP_FILE = ".geo_worker.stop"
 FTS = "plm_search"
+_FTS_WARNED = [False]
+_FTS_LAST = [""]
 
 DDL = (
     "CREATE TABLE IF NOT EXISTS plm_analog_sig ("
@@ -91,8 +93,8 @@ def _save_state(db_path, data):
     try:
         with open(_state_path(db_path), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-    except OSError:
-        pass
+    except OSError as ex:
+        _home("PLM", "ERROR", "state_save_failed", str(ex), path=_state_path(db_path))
 
 
 def _home(layer, level, event, msg="", **fields):
@@ -117,8 +119,8 @@ def _connect(db_path):
     for sql in DDL:
         try:
             cur.execute(sql)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as ex:
+            _home("PLM", "ERROR", "schema_init_failed", str(ex), sql=sql)
     con.commit()
     return con
 
@@ -220,12 +222,19 @@ def _fts_has(con, model):
         try:
             q = 'model:"%s"' % str(model).replace('"', "")
             return con.execute("SELECT rowid FROM plm_search WHERE plm_search MATCH ?", (q,)).fetchone()
-        except sqlite3.Error:
+        except sqlite3.Error as ex:
+            err = str(ex)
+            if not _FTS_WARNED[0] or err != _FTS_LAST[0]:
+                _FTS_WARNED[0] = True
+                _FTS_LAST[0] = err
+                _home("PLM", "WARN", "fts_lookup_failed", err, model=model)
             return None
 
 
 def run(db_path=None, batch=400, rebuild=False, fill_fts=True, progress_cb=None, stop_cb=None):
     """Заполнить `sim_geo`/`sim_hash` и FTS. Возвращает dict со счётчиками."""
+    _FTS_WARNED[0] = False
+    _FTS_LAST[0] = ""
     p = _active_db(db_path)
     if not p or not os.path.isfile(p):
         return {"ok": False, "error": "база не найдена", "db": p}

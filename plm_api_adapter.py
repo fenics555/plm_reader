@@ -392,8 +392,9 @@ def _capture(fn, *args, **kwargs):
     with contextlib.redirect_stdout(buf):
         try:
             fn(*args, **kwargs)
-        except SystemExit:
-            pass
+        except SystemExit as ex:
+            BR._log("capture_systemexit", ok=False, detail=str(ex), level="WARN")
+            raise
         except Exception as exc:  # noqa: BLE001
             buf.write('\n[ошибка] %s: %s' % (type(exc).__name__, exc))
     return buf.getvalue()

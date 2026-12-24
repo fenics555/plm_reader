@@ -19,6 +19,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BASE = os.path.join(HERE, 'api')   # <папка программы>\api\in|out
+_JOURNAL_ERR_LOGGED = False
 
 try:
     import plm_logger as _LOG
@@ -75,10 +76,15 @@ class AgentApi:
 
     def _log(self, text, kind='info'):
         line = '%s %s' % (time.strftime('%H:%M:%S'), text)
+        global _JOURNAL_ERR_LOGGED
         try:
             with open(self._journal, 'a', encoding='utf-8') as fh:
                 fh.write(line + '\n')
-        except OSError:
+            _JOURNAL_ERR_LOGGED = False
+        except OSError as ex:
+            if not _JOURNAL_ERR_LOGGED:
+                _JOURNAL_ERR_LOGGED = True
+                _LOG.emit('bridge_api', 'ERROR', 'journal_write_failed', 0, False, str(ex))
             pass
         if self._log_fn:
             try:

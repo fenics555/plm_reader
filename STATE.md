@@ -1,5 +1,9 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 00:40 · **V275** — plm-2b prod-CRITICAL: логирование вместо тихих `except` (`geo_similarity_worker.py:94,120,223`; `plm_api.py:81`; `plm_api_adapter.py:395` — SystemExit только логируется перед повторным `raise`). Анти-спам: `_JOURNAL_ERR_LOGGED` в `plm_api._log`, `_FTS_LAST` (первая ошибка/смена текста, сброс в `run()`) в воркере.
+> · Причина: сбой сохранения состояния гео-воркера, инициализации схемы и FTS-поиска, записи журнала API и перехват `SystemExit` терялись без следа.
+> · Тесты: `test_geo_similarity_v237`/`test_plm_logger_v242`/`test_workers_d1` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V275, `--verify` — 61 файл; `Z:` не тронута. Долг: `geo_similarity_worker.py` вне `CODE_FILES` манифеста.
+
 > **Обновлено:** 25.12.2026 00:10 · **V274** — plm-2a prod-CRITICAL: логирование вместо тихих `except sqlite3.Error/OSError` в `plm_database.py` (32 места: миграции, `validate`, `_indexes_on`, `_check_duplicate_links`, `ensure_indexes`, `_table_row_count`/`_table_distinct`, `repair`, `compact_unknown_fields`, `_automaint_save`); агрегаты в циклах (`ensure_indexes`, `repair`), `doctor.model_sets` под `try`, `connect.pragma` → INFO.
 > · Причина: `except: pass` терял без следа сбои чтения/записи данных, проверок целостности и индексов; guarded-addcol логируется как ERROR (колонки нет — сбой неожиданный).
 > · Тесты: `python plm_database.py selftest` → `SELFTEST OK`; `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); ruff F821/F401=0 (фон 37 = baseline); манифест V274, `--verify` — 61 файл; `Z:` не тронута.
