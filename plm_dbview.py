@@ -51,7 +51,8 @@ def save_cache(cache):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cache, f, ensure_ascii=False)
         os.replace(tmp, CACHE_FILE)
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("dbview save_cache: %s" % exc, "ERROR")
         pass
 def _active_db_file():
     """Свежайшая опубликованная база plm_reader_ГГГГММДД_ЧЧММСС.db, иначе legacy plm_reader.db."""
@@ -90,7 +91,8 @@ def db_summary():
         finally:
             c.close()
         return out
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("dbview db_summary: %s" % exc, "WARN")
         return {}
 def db_total(folder=None):
     """Сколько строк паспортов (folder — путь ИЛИ список путей: основная + «Папка2»)."""
@@ -167,7 +169,8 @@ def db_facts():
             def one(q):
                 try:
                     return c.execute(q).fetchone()
-                except Exception:
+                except Exception as exc:             # noqa: BLE001
+                    log_line("dbview db_facts query: %s" % exc, "WARN")
                     return None
 
             def qrows(q):
@@ -334,7 +337,8 @@ def db_rows_map(folder=None, latest_only=False):
                 data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(sql % "")]
         finally:
             c.close()
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("dbview db_rows_map: %s" % exc, "WARN")
         return {}
     vers = {}
     for d in data:
@@ -495,7 +499,8 @@ def db_search_rows(words=None, limit=5000):
                                 data.append(tuple(_row) + ((None,) if not has else ()))
                             if mode == "И" and _extra:
                                 mode = "И+параметры"
-                except Exception:              # noqa: BLE001
+                except Exception as exc:       # noqa: BLE001
+                    log_line("dbview search_params: %s" % exc, "WARN")
                     pass
             total = len(data)
             if total > int(limit):                        # «есть ещё» — показываем «>limit»

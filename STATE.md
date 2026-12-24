@@ -1,5 +1,10 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 01:15 · **V276** — plm-3 prod-CRITICAL: логирование вместо тихих `except` (`plm_db_worker.py:84,122,171,232,347`; `plm_dbview.py:54,93,170,337,498` — `log_line` :595 не тронут; `plm_graph.py` 13 мест через ленивый `plm_logger.emit(...,"db",...)`, `_WARNED`-latch; `plm_history.py:91,172,264,339,387`). Агрегаты в циклах (`a1/a2_model_lookup`).
+> · Причина: сбои сохранения состояния воркера, сводок/фактов/поиска БД, чтения графа и истории терялись без следа; `print` в `plm_graph` под `pythonw` был безмолвен — заменён на журнал.
+> · Тесты: `test_topo_neighbors_v270`/`test_graph_symmetry`/`test_plm_logger_v242`/`test_ui_tabs_v218`/`test_import_standalone` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V276, `--verify` — 61 файл.
+> · 🔴 Инцидент (ревьювер): проба перезаписала шару `Z:\...\plm_reader\db\media_cache.json` → `{}` — нарушение READ-ONLY по `Z:`; данные пересобираемые, решение за владельцем.
+
 > **Обновлено:** 25.12.2026 00:40 · **V275** — plm-2b prod-CRITICAL: логирование вместо тихих `except` (`geo_similarity_worker.py:94,120,223`; `plm_api.py:81`; `plm_api_adapter.py:395` — SystemExit только логируется перед повторным `raise`). Анти-спам: `_JOURNAL_ERR_LOGGED` в `plm_api._log`, `_FTS_LAST` (первая ошибка/смена текста, сброс в `run()`) в воркере.
 > · Причина: сбой сохранения состояния гео-воркера, инициализации схемы и FTS-поиска, записи журнала API и перехват `SystemExit` терялись без следа.
 > · Тесты: `test_geo_similarity_v237`/`test_plm_logger_v242`/`test_workers_d1` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V275, `--verify` — 61 файл; `Z:` не тронута. Долг: `geo_similarity_worker.py` вне `CODE_FILES` манифеста.

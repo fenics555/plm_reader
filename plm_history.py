@@ -88,7 +88,8 @@ def archive_history(model, max_dates=40, max_changes=80):
                     "SELECT ts, descr FROM changes WHERE UPPER(item)=UPPER(?) AND kind='архив' "
                     "ORDER BY ts LIMIT ?", (model, max_changes)):
                 chgs.append(tuple(r))
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("history archive_dims: %s" % exc, "WARN")
         pass
     finally:
         try:
@@ -169,7 +170,8 @@ def version_diff_from_db(path):
                                "Обозначение": r[3], "Ревизия": r[4], "Пользователь": r[5],
                                "Дата": r[6], "Роль": r[7]}, {}))
         con.close()
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("history version_diff_from_db: %s" % exc, "WARN")
         return None
     return rows if len(rows) >= 2 else None
 
@@ -261,7 +263,8 @@ def history_rows_from_db(path):
             if r[0]:
                 chg.setdefault(r[0], []).append(r[1] or "")
         con.close()
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("history history_rows_from_db: %s" % exc, "WARN")
         return None
     if not rows:
         return None
@@ -336,7 +339,8 @@ def _model_paths(mstem, folder):
         con.close()
         if paths:
             return paths
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("history model_paths: %s" % exc, "WARN")
         pass
     try:
         return [os.path.join(folder, f) for f in os.listdir(folder)
@@ -384,7 +388,8 @@ def copy_source_of_db(paths):
             bucket = "model" if mn.group(1).lower() in ("prt", "asm") else "drw"
             by_type[bucket][st] = by_type[bucket].get(st, 0) + 1
         con.close()
-    except Exception:
+    except Exception as exc:                         # noqa: BLE001
+        log_line("history copy_source_of_db: %s" % exc, "WARN")
         return None
     votes = by_type["model"]
     if not votes:

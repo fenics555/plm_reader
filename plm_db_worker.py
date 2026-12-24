@@ -81,7 +81,8 @@ def _save_state(db_path, data):
     try:
         with open(_state_path(db_path), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-    except OSError:
+    except OSError as exc:                           # noqa: BLE001
+        _LOG.emit("worker", "ERROR", "state_save", 0, False, str(exc))
         pass
 
 
@@ -119,7 +120,8 @@ def _connect(db_path):
     try:
         cur.execute("CREATE INDEX IF NOT EXISTS ix_media_path ON media(path)")
         cur.execute("CREATE INDEX IF NOT EXISTS ix_media_model ON media(model)")
-    except sqlite3.Error:
+    except sqlite3.Error as exc:                     # noqa: BLE001
+        _LOG.emit("worker", "ERROR", "index_create", 0, False, str(exc))
         pass
     con.commit()
     return con
@@ -137,6 +139,7 @@ def _missing(con):
 # ── Фаза A1: импорт из старого кэша ──────────────────────────────────────────
 def _phase_a1(con, db_path, apply, counters):
     cache = _load_cache(db_path)
+    nmodel, first_err = 0, ""
     mdir = media_dir_for(db_path)
     sql = ("INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,size,sha,ts) "
            "VALUES (?,?,?,?,?,?,?)")
@@ -168,8 +171,10 @@ def _phase_a1(con, db_path, apply, counters):
         try:
             row = cur.execute("SELECT model FROM snapshots WHERE path=?", (path,)).fetchone()
             model = row[0] if row else None
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:                 # noqa: BLE001
+            nmodel += 1
+            if not first_err:
+                first_err = "%s: %s" % (path, exc)
         try:
             counters["a1_written"] += cur.execute(
                 sql, (path, model, fmt, blob, len(blob),
@@ -178,6 +183,8 @@ def _phase_a1(con, db_path, apply, counters):
         except sqlite3.Error as exc:                 # noqa: BLE001
             counters["errors"] += 1
             counters.setdefault("error_list", []).append("A1 %s: %s" % (path, exc))
+    if nmodel:
+        _LOG.emit("worker", "WARN", "a1_model_lookup", 0, False, "%d: %s" % (nmodel, first_err))
     if apply:
         con.commit()
 
@@ -186,6 +193,7 @@ def _phase_a1(con, db_path, apply, counters):
 def _phase_a2(con, db_path, apply, batch, state, counters):
     import plm_scanner as _sc
     rows = sorted(_missing(con))
+    nmodel, first_err = 0, ""
     if not rows:
         state["a2_cursor"] = 0
         return
@@ -229,8 +237,10 @@ def _phase_a2(con, db_path, apply, batch, state, counters):
         try:
             r = cur.execute("SELECT model FROM snapshots WHERE path=?", (path,)).fetchone()
             model = r[0] if r else None
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:                 # noqa: BLE001
+            nmodel += 1
+            if not first_err:
+                first_err = "%s: %s" % (path, exc)
         try:
             counters["a2_written"] += cur.execute(
                 sql, (path, model, fmt, blob, len(blob),
@@ -239,6 +249,8 @@ def _phase_a2(con, db_path, apply, batch, state, counters):
         except sqlite3.Error as exc:                 # noqa: BLE001
             counters["errors"] += 1
             counters.setdefault("error_list", []).append("A2 %s: %s" % (path, exc))
+    if nmodel:
+        _LOG.emit("worker", "WARN", "a2_model_lookup", 0, False, "%d: %s" % (nmodel, first_err))
     state["a2_cursor"] = cur_off + processed
     if state["a2_cursor"] >= len(rows):
         state["a2_cursor"] = 0
@@ -344,7 +356,8 @@ def _phase_b(con, db_path, apply, urn_root, counters):
     try:
         con.execute("PRAGMA optimize")
         con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except sqlite3.Error:
+    except sqlite3.Error as exc:                     # noqa: BLE001
+        _LOG.emit("worker", "WARN", "pragma_checkpoint", 0, False, str(exc))
         pass
 
 

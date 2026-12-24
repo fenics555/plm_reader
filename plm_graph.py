@@ -177,7 +177,9 @@ def _save_media_cache(cache):
             os.makedirs(d)
         with open(_media_cache_path(), "w", encoding="utf-8") as f:
             json.dump(cache, f, ensure_ascii=False)
-    except Exception:                  # noqa: BLE001
+    except Exception as exc:                 # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "ERROR", "plm_graph media_cache_save", 0, False, str(exc))
         pass
 
 
@@ -194,7 +196,9 @@ def _media_ids(con):
             _k = canon_model(_mm) or _norm(_mm)
             if _k and _k not in out:
                 out[_k] = _mid
-    except Exception:                  # noqa: BLE001
+    except Exception as exc:                 # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph media_ids", 0, False, str(exc))
         pass
     return out
 
@@ -220,6 +224,9 @@ def plm_edges():
 
 
 
+_WARNED = set()            # plm-3: анти-спам — одна строка на op (функцию зовут в цикле)
+
+
 def topo_neighbors(con, model):
     """V270: ЕДИНЫЙ источник соседей модели — `graph_edges`, при пустоте — fallback `links`.
 
@@ -235,7 +242,11 @@ def topo_neighbors(con, model):
                 "UNION SELECT \"from\" AS other FROM graph_edges WHERE \"to\"=?)", (model, model)):
             if r[0]:
                 nb.add(r[0])
-    except Exception:                  # noqa: BLE001, S110 — старой схемы может не быть
+    except Exception as exc:           # noqa: BLE001, S110 — старой схемы может не быть
+        if "graph_edges" not in _WARNED:
+            _WARNED.add("graph_edges")
+            import plm_logger as _LOG
+            _LOG.emit("db", "WARN", "plm_graph topo_neighbors", 0, False, str(exc))
         pass
     if not nb:
         for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (model,)):
@@ -351,7 +362,9 @@ def collect_from_db(media_dir=None):
             add_edge(_norm(row[0]), _norm(row[1]), typ, 1, "inherit")
         for (fr, to, typ, ch), q in agg.items():
             edges.append({"from": fr, "to": to, "type": typ, "qty": q, "channel": ch})
-    except Exception:                  # noqa: BLE001
+    except Exception as exc:                 # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph collect_from_db", 0, False, str(exc))
         pass
     finally:
         try:
@@ -1001,7 +1014,9 @@ def collect_from_graph_db(media_dir=None):
             if _des and not cur["des"]: cur["des"] = str(_des)
             if _nam and not cur["nam"]: cur["nam"] = str(_nam)
             if _mat and not cur["mat"]: cur["mat"] = str(_mat)
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph snap_meta", 0, False, str(exc))
         pass
     # 🔴 V216: ВРЕМЯ модели (для сортировки «Сначала свежие» в HTML-списке): MAX(mtime/created).
     import datetime as _dt
@@ -1015,7 +1030,9 @@ def collect_from_graph_db(media_dir=None):
             _t = max(float(_mx or 0), float(_mc or 0))
             if _t > ts_by_model.get(_k, 0):
                 ts_by_model[_k] = _t
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph model_time", 0, False, str(exc))
         pass
     try:
         for _m, _pn, _pv in con.execute(
@@ -1023,7 +1040,9 @@ def collect_from_graph_db(media_dir=None):
             _k = _norm(_m)
             if _k and _pn and _pv and _pv != "~пусто":
                 dims_by_model[_k].setdefault(str(_pn), str(_pv))
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph params", 0, False, str(exc))
         pass
     try:
         for _m, _vol, _area, _mass in con.execute(
@@ -1035,7 +1054,9 @@ def collect_from_graph_db(media_dir=None):
                 dims_by_model[_k].setdefault("Масса расчётная, кг", str(round(float(_mass), 3)))
             if _area and _area > 0:
                 dims_by_model[_k].setdefault("Площадь, мм", str(round(float(_area), 1)))
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph bodies", 0, False, str(exc))
         pass
     try:
         for _m, _vals in con.execute(
@@ -1046,7 +1067,9 @@ def collect_from_graph_db(media_dir=None):
                 if isinstance(arr, list) and len(arr) == 3:
                     dx, dy, dz = arr
                     dims_by_model[_k]["Габарит (XYZ), мм"] = f"{dx}  {dy}  {dz}"
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph outline", 0, False, str(exc))
         pass
     try:
         for _m, _dims in con.execute("SELECT model, dims FROM arch_dims "
@@ -1060,7 +1083,9 @@ def collect_from_graph_db(media_dir=None):
             if isinstance(_d, dict):
                 for _k, _v in _d.items():
                     dims_by_model[_m].setdefault(str(_k), _v)
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph arch_dims", 0, False, str(exc))
         pass
     try:
         for _m, _dim, _ov, _nv, _kind in con.execute(
@@ -1069,7 +1094,9 @@ def collect_from_graph_db(media_dir=None):
             if _m and _dim:
                 _f = lambda x: "".join(ch for ch in str(x or "") if ch >= " " or ch == "\t")
                 dimch_by_model[_m].append([_f(_dim), _f(_ov), _f(_nv), _f(_kind)])
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph arch_dim_ch", 0, False, str(exc))
         pass
     # история изменений файла (журнал `changes`) — как в `collect_by_path`
     try:
@@ -1082,7 +1109,9 @@ def collect_from_graph_db(media_dir=None):
                                     "".join(ch for ch in str(_who or "") if ch >= " "),
                                     "".join(ch for ch in str(_rev or "") if ch >= " "),
                                     re.sub(r"revdate:\s*[^→]*→[^;]*", "", _d).strip(" ;")])
-    except Exception:
+    except Exception as exc:             # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph changes", 0, False, str(exc))
         pass
     # ключи кэша могут отличаться регистром (Windows/сеть) — строим индекс в нижнем регистре
     lcache = {}
@@ -1170,7 +1199,9 @@ def collect_from_graph_db(media_dir=None):
             edges.append({"from": a, "to": b, "type": k, "kind": k, "dir": d,
                           "origin": org, "qty": int(q or 1),
                           "channel": ("inherit" if d == "base" else "db")})
-    except Exception:                  # noqa: BLE001
+    except Exception as exc:                 # noqa: BLE001
+        import plm_logger as _LOG
+        _LOG.emit("db", "WARN", "plm_graph graph_edges", 0, False, str(exc))
         pass
     finally:
         try:
