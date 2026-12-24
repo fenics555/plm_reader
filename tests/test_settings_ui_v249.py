@@ -48,14 +48,21 @@ def _read(path):
 
 
 # ── 1. Статика: вкладка и ручки ──
+try:
+    with open(os.path.join(HOME, "version.json"), encoding="utf-8") as _vf:
+        APP_VER = json.load(_vf).get("version") or "V0"
+except Exception:
+    APP_VER = "V0"
 idx = _read(os.path.join(PLM_UI, "index.html"))
 js = _read(os.path.join(PLM_UI, "plm.js"))
 css = _read(os.path.join(PLM_UI, "plm.css"))
 api = _read(os.path.join(HOME, "plm_web_api.py"))
 nav = _read(os.path.join(AG, "plm_nav_api.py"))
 check('data-mode="settings"' in idx and "Настройки" in idx, "index.html: вкладка «Настройки»")
-check("V266" in idx, "V266: index.html: версия V266")
-check("?v=V266" in idx, "V266: index.html: сброс кэша по ?v=V266 (иначе браузер берёт старый plm.js/plm.css)")
+check(APP_VER in idx, "%s: index.html: версия %s" % (APP_VER, APP_VER))
+check("?v=" + APP_VER in idx,
+      "%s: index.html: сброс кэша по ?v=%s (иначе браузер берёт старый plm.js/plm.css)"
+      % (APP_VER, APP_VER))
 check("function loadSettings" in js and "/api/plm/settings" in js,
       "plm.js: loadSettings → /api/plm/settings")
 check("st-search" in js and "st-save" in js and "st-resetall" in js,
@@ -160,7 +167,8 @@ check("e.target.closest('.st-del')" in js and "e.target.closest('.st-head')" in 
 check("умолч.: " not in js and "факт.: " not in js, "V266: подписи без «умолч./факт.»")
 check("'<b>' + esc(e.key)" not in js, "V266: в подписи нет английского имени ключа")
 check("📁 " in js and "📂 " in js, "V266: заголовок папочки 📁/📂 с числом N")
-check("запись только в локальную базу" not in js, "V266: убрана жёсткая привязка «запись только в локальную базу»")
+check("запись только в локальную базу" in js,
+      "V268: Blueprint/скан — политика локальной записи описана в UI (V266-запрет снят)")
 check("st-acc" in js and ".st-acc" in css and ".st-head" in css,
       "V266: аккордеон-папочка (st-acc/.st-head) в js и css")
 check("e.key === 'folders'" in js, "V266: скан (savedScanRoots) читает единый ключ `folders`")

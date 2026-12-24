@@ -1,8 +1,8 @@
 {
- "version": "V271",
- "version_num": 271,
+ "version": "V272",
+ "version_num": 272,
  "date": "24.12.2026",
- "notes": "V271: smoke пункт 9 — импорт всех .py из манифеста (importlib, песочница PLM_SANDBOX=1, временный PLM_SETTINGS); pre-push выставляет PLM_SANDBOX=1",
+ "notes": "V272: test_settings_ui_v249 читает version.json; index.html согласован (V272, ?v=V272)",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "77d90dcd444a0b564e740fa5b453eafdad3efe2d247105327b60fb1f8207dab4",
-  "plm_reader.py": "2aa2c3c8dfd2f7e91a2c6cf0c265f97b7491354eda21ddb392e6b4d5bc9332ee",
+  "plm_reader.py": "63cb380d8216af87919c7cd41dbe1df8e78a2da8a8bd09610b6f997bf8a6400f",
   "plm_toolwin.py": "30106e62e2ad810169cb9403c29ee598fe4b3431667c3ccad2ff6141b73d4282",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "6f0060ced39029c86be97e08c8a1c2730b67853a426b7a404a27f92cbc131739",
   "plm_web_api.py": "71bf47df89d80345b9f372dcfdf3b62d447e97fd0fc626c825dedf8e7952b473",
-  "tool.json": "7ae461e571d5b2047a4ddfdc075e3eabbfa63a970beb386e660f6c27275fed54",
+  "tool.json": "2a9f4adfa1b625d574b7964b0e9947d671fd031872b1042cdc8d34c1e191e4d0",
   "smoke_plm_reader.py": "1d533b272b3c0aac9cdea3a25026193526f6e6472c2da791b23585571b857a84",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
@@ -47,7 +47,7 @@
   "web_ui/index.html": "6dc8ce909976aea7c05c8adbdec839f759eed120623376ba49bb7d28dd6e9808",
   "web_ui/plm.js": "594e28fc37835d20a3a2b496c73d0b249ac343ea1882f656d055477584dd9f85",
   "web_ui/plm.css": "b88d3e0700c9a9f31b30cde6feb968a8ece39f7c7a501890cac055ef17469573",
-  "ui/plm/index.html": "417ff75a31a9e0ab65bb0ddd443a2e15b7c14670c49a8e5271230f15ef5b78f2",
+  "ui/plm/index.html": "8f1cb164b7d621c079252ed07fbae8919e3035d09bd5554924404bf50856a195",
   "ui/plm/plm.js": "a95581381bebf036f30315d77f51b17faebe91e7ce7d0e2024d9b434ef3486a0",
   "ui/plm/plm.css": "630b3b9518b04b71f69262505d715b4f9d0ba4101fba2904d5e24e67ae7b5750",
   "mesh_codec.py": "39f585ddb039abba9687fecd9e8fec5abd0cd706d401c1611b964556fe89e08c",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "2831d215898bc6484f7ea3d11b6e56e5294dbfe9ffb86d556adfd7483f2b0435",
+  "STATE.md": "05e0ad0f0b26dbf7f67e82a9429bf40f99de4a18736dce812e475856804f1fb4",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
