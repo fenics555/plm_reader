@@ -1,8 +1,8 @@
 {
- "version": "V273",
- "version_num": 273,
- "date": "24.12.2026",
- "notes": "V273: plm-1 prod-CRITICAL: логирование вместо тихих except (analog/engine/backfill/scanner)",
+ "version": "V274",
+ "version_num": 274,
+ "date": "25.12.2026",
+ "notes": "",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "e3a4a88c44d3b3a6bdfea42ff7c2067db8eb2e261e8306714517ba9b3966dd68",
-  "plm_reader.py": "add80405efa06766dc9124e4a6340c5a1fa45dfa1b245fd062ccba8587d9d73a",
+  "plm_reader.py": "a7c2b5567f03ab3f45477dfa4e3ec269023285b1df2a0ca231c3a4d5d8edf9b6",
   "plm_toolwin.py": "30106e62e2ad810169cb9403c29ee598fe4b3431667c3ccad2ff6141b73d4282",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "6f0060ced39029c86be97e08c8a1c2730b67853a426b7a404a27f92cbc131739",
   "plm_web_api.py": "71bf47df89d80345b9f372dcfdf3b62d447e97fd0fc626c825dedf8e7952b473",
-  "tool.json": "6565d20ddd0bc989e1451c7c3f0a91824d4c3fb434e63f6a263ee39728a6b9d7",
+  "tool.json": "741fe97edc5e04e331c78458f589347530a3af1854af42435c78628a4ff6f2c3",
   "smoke_plm_reader.py": "1d533b272b3c0aac9cdea3a25026193526f6e6472c2da791b23585571b857a84",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
@@ -60,7 +60,7 @@
   "plm_queries.py": "82cd86191ffb7d40d8383e6c7416151026734cd5b98a004f0c3006a2401ea6ac",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
   "plm_build_links.py": "d7e82f8d6b14e04c870bbec8499bdf01f50f7232213f8b37c0b643cd844b97a9",
-  "plm_database.py": "16ab77f9db17772e09e7de8f6bde329dbf29812ff3f8dd2ff0e31e6993926b1f",
+  "plm_database.py": "05e9cc1cbc815f60cb0cb8bff38b4bb3d294da7a510fd4e1727e118aa87f2b7d",
   "plm_graph_build.py": "4c6a9bc663423754932429b7ba6f5929505955134b104b1ee3d183239ab9556e",
   "plm_scanner.py": "f53c7b275247320064f39b148c0d3f4a920fc4c5bd06796fb66aa5361a1bd4a6",
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "c65dd035f84d255a3d393fafa15b4114e50adb4e243509c7d1a775537925d0ae",
+  "STATE.md": "b20371a6a05d9e0d8db095dcfdde069c6a08fe26fea345c5fe91646f16497a24",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

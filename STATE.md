@@ -1,5 +1,9 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 00:10 · **V274** — plm-2a prod-CRITICAL: логирование вместо тихих `except sqlite3.Error/OSError` в `plm_database.py` (32 места: миграции, `validate`, `_indexes_on`, `_check_duplicate_links`, `ensure_indexes`, `_table_row_count`/`_table_distinct`, `repair`, `compact_unknown_fields`, `_automaint_save`); агрегаты в циклах (`ensure_indexes`, `repair`), `doctor.model_sets` под `try`, `connect.pragma` → INFO.
+> · Причина: `except: pass` терял без следа сбои чтения/записи данных, проверок целостности и индексов; guarded-addcol логируется как ERROR (колонки нет — сбой неожиданный).
+> · Тесты: `python plm_database.py selftest` → `SELFTEST OK`; `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); ruff F821/F401=0 (фон 37 = baseline); манифест V274, `--verify` — 61 файл; `Z:` не тронута.
+
 > **Обновлено:** 24.12.2026 23:16 · **V273** — plm-1 prod-CRITICAL: логирование вместо тихих `except` (`analog_index_worker.py:92,132`; `engine.py` ×13; `features_backfill_worker.py:72`; сканер `debug/scanner_plm.py:221` — в рабочем файле, вне git/поставки).
 > · Причина: `except: pass` терял без следа ошибки сохранения состояния, инициализации схемы, PRAGMA, журнала, записей `meta`/`created`.
 > · Тесты: `test_analog_geo_topo_v240`/`test_workers_d1`/`test_v195_names` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0; F821=0; `Z:` не тронута.

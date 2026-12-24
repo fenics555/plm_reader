@@ -236,8 +236,9 @@ def connect_safe(p, timeout=30, retries=5):
                 # планировался и исполнялся по-разному. Приводим к одному источнику.
                 con.execute("PRAGMA cache_size=-65536")
                 con.execute("PRAGMA temp_store=MEMORY")
-            except sqlite3.Error:
+            except sqlite3.Error as e:
                 pass
+                _LOG.emit("db", "INFO", "connect.pragma", 0, False, str(e))
             _LOG.emit("db", "INFO", "connect", int((time.time() - t0) * 1000), True,
                       os.path.basename(p))
             return con
@@ -303,8 +304,9 @@ def _mig_0_to_1(con):
     ):
         try:
             cur.execute(s)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass          # нет таблицы `snapshots` — пропускаем (база ещё пустая)
+            _LOG.emit("db", "WARN", "mig_0_to_1.index", 0, False, "%s | %s" % (s, e))
     con.commit()
 
 
@@ -334,8 +336,9 @@ def _mig_1_to_2(con):
               "CREATE INDEX IF NOT EXISTS ix_snap_fext ON snapshots(file_ext)"):
         try:
             cur.execute(s)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_1_to_2.index", 0, False, "%s | %s" % (s, e))
     con.commit()
 
 
@@ -453,8 +456,9 @@ def _mig_3_to_4(con):
     ):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass          # нет таблицы/колонки в этой базе — пропускаем
+            _LOG.emit("db", "WARN", "mig_3_to_4.index", 0, False, "%s | %s" % (sql, e))
     con.commit()
 
 
@@ -479,8 +483,9 @@ def _mig_4_to_5(con):
     ):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_4_to_5.index", 0, False, "%s | %s" % (sql, e))
     con.commit()
 
 
@@ -506,8 +511,8 @@ def _mig_5_to_6(con):
         try:
             if not _has_col(cur, table, col):
                 cur.execute("ALTER TABLE %s ADD COLUMN %s" % (table, decl))
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as e:
+            _LOG.emit("db", "ERROR", "mig_5_to_6.addcol", 0, False, "%s.%s | %s" % (table, col, e))
     for sql in (
         "UPDATE graph_edges SET status=CASE WHEN origin='built' THEN 'built' ELSE 'unverified' END WHERE status IS NULL",
         "UPDATE graph_nodes SET status='unverified' WHERE status IS NULL",
@@ -520,8 +525,9 @@ def _mig_5_to_6(con):
     ):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_5_to_6.stmt", 0, False, "%s | %s" % (sql, e))
     try:
         cur.execute("CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5("
                     "model, designation, name, material, path, params, tokenize='unicode61')")
@@ -552,8 +558,9 @@ def _mig_6_to_7(con):
                 "CREATE INDEX IF NOT EXISTS ix_occurrences_child ON occurrences(child)"):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_6_to_7.index", 0, False, "%s | %s" % (sql, e))
     try:
         have = cur.execute("SELECT COUNT(*) FROM occurrences").fetchone()[0]
     except sqlite3.Error:
@@ -590,8 +597,9 @@ def _mig_7_to_8(con):
                 "CREATE INDEX IF NOT EXISTS ix_mass_model ON mass_props(model)"):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_7_to_8.index", 0, False, "%s | %s" % (sql, e))
     con.commit()
 
 
@@ -607,12 +615,13 @@ def _mig_8_to_9(con):
         try:
             if not _has_col(cur, "plm_analog_sig", col):
                 cur.execute("ALTER TABLE plm_analog_sig ADD COLUMN %s TEXT" % col)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as e:
+            _LOG.emit("db", "ERROR", "mig_8_to_9.addcol", 0, False, "%s | %s" % (col, e))
     try:
         cur.execute("CREATE INDEX IF NOT EXISTS ix_analog_sig_sim ON plm_analog_sig(sim_hash)")
-    except sqlite3.Error:
+    except sqlite3.Error as e:
         pass
+        _LOG.emit("db", "WARN", "mig_8_to_9.index", 0, False, str(e))
     con.commit()
 
 
@@ -629,12 +638,13 @@ def _mig_9_to_10(con):
         try:
             if not _has_col(cur, "plm_analog_sig", col):
                 cur.execute("ALTER TABLE plm_analog_sig ADD COLUMN %s TEXT" % col)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as e:
+            _LOG.emit("db", "ERROR", "mig_9_to_10.addcol", 0, False, "%s | %s" % (col, e))
     try:
         cur.execute("CREATE INDEX IF NOT EXISTS ix_analog_sig_gt ON plm_analog_sig(gt_hash)")
-    except sqlite3.Error:
+    except sqlite3.Error as e:
         pass
+        _LOG.emit("db", "WARN", "mig_9_to_10.index", 0, False, str(e))
     con.commit()
 
 
@@ -654,8 +664,9 @@ def _mig_10_to_11(con):
     ):
         try:
             cur.execute(sql)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "mig_10_to_11.index", 0, False, "%s | %s" % (sql, e))
     con.commit()
 
 
@@ -671,12 +682,13 @@ def _mig_11_to_12(con):
     try:
         if not _has_col(cur, "health", "regen_state"):
             cur.execute("ALTER TABLE health ADD COLUMN regen_state TEXT")
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as e:
+        _LOG.emit("db", "ERROR", "mig_11_to_12.addcol", 0, False, str(e))
     try:
         cur.execute("CREATE INDEX IF NOT EXISTS ix_health_state ON health(regen_state)")
-    except sqlite3.Error:
+    except sqlite3.Error as e:
         pass
+        _LOG.emit("db", "WARN", "mig_11_to_12.index", 0, False, str(e))
     con.commit()
 
 
@@ -845,8 +857,9 @@ def validate(draft):
             empty = cur.execute("SELECT COUNT(*) FROM items WHERE model IS NULL OR model=''").fetchone()[0]
             if empty:
                 res["errors"].append("items с пустым model: %d" % empty)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "WARN", "validate.items", 0, False, str(e))
         # 🔴 V191: ГЕЙТ КАЧЕСТВА `links` — само-связи в черновике БЛОКИРУЮТ публикацию
         # (модель не может состоять сама из себя; такие строки портят входимость и граф).
         try:
@@ -856,8 +869,9 @@ def validate(draft):
                 if self_links:
                     res["errors"].append(
                         "links: %d само-связей (parent == child) — публикация запрещена" % self_links)
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "validate.links", 0, False, str(e))
     finally:
         con.close()
     res["ok"] = not res["errors"]
@@ -919,8 +933,9 @@ def _indexes_on(cur, table):
             idx_name = row[1]
             for colrow in cur.execute("PRAGMA index_info(%s)" % idx_name).fetchall():
                 idx_cols.add(colrow[2])
-    except sqlite3.Error:
+    except sqlite3.Error as e:
         pass
+        _LOG.emit("db", "ERROR", "indexes_on", 0, False, "%s | %s" % (table, e))
     return idx_cols
 
 
@@ -998,8 +1013,9 @@ def _check_duplicate_links(cur, issues):
                 issues.append({"code": "DUPLICATE", "severity": "warning", "table": "links",
                                "message": "дубли в links: %d групп по (%s) — тем же ключом чистит `repair`"
                                % (dups, ", ".join(_key))})
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "check_dup_links", 0, False, str(e))
         try:
             self_links = cur.execute(
                 "SELECT COUNT(*) FROM links WHERE lower(parent) = lower(child)"
@@ -1007,8 +1023,9 @@ def _check_duplicate_links(cur, issues):
             if self_links:
                 issues.append({"code": "SELF_LINK", "severity": "warning", "table": "links",
                                "message": "само-связи в links: %d строк (parent == child)" % self_links})
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "check_dup_links", 0, False, str(e))
     if _has_table(cur, "graph_edges"):
         try:
             # 🔴 V192: ключ дубля = КАК В `repair`: ("from","to",kind) — иначе ложные срабатывания
@@ -1025,19 +1042,21 @@ def _check_duplicate_links(cur, issues):
                 dups = 0
             if dups:
                 issues.append({"code": "DUPLICATE", "severity": "warning", "table": "graph_edges",
-                               "message": "дубли в graph_edges: %d групп по (%s) — тем же ключом чистит `repair`"
-                               % (dups, ", ".join(_key))})
-        except sqlite3.Error:
+                                "message": "дубли в graph_edges: %d групп по (%s) — тем же ключом чистит `repair`"
+                                % (dups, ", ".join(_key))})
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "check_dup_links", 0, False, str(e))
         try:
             self_links = cur.execute(
                 'SELECT COUNT(*) FROM graph_edges WHERE "from" = "to"'
             ).fetchone()[0]
             if self_links:
                 issues.append({"code": "SELF_LINK", "severity": "warning", "table": "graph_edges",
-                               "message": "само-связи в graph_edges: %d строк (from == to)" % self_links})
-        except sqlite3.Error:
+                                "message": "само-связи в graph_edges: %d строк (from == to)" % self_links})
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "check_dup_links", 0, False, str(e))
 
 
 def _check_empty_keys(cur, issues):
@@ -1106,6 +1125,8 @@ def ensure_indexes(db=None):
     con = connect_safe(p)
     cur = con.cursor()
     created = 0
+    _err_n = 0
+    _err_first = ""
     for t in SCHEMA:
         if not _has_table(cur, t):
             continue
@@ -1140,8 +1161,10 @@ def ensure_indexes(db=None):
                 cur.execute('CREATE INDEX IF NOT EXISTS "ix_media_hasblob" ON "media"("id") '
                             'WHERE "preview_blob" IS NOT NULL')
                 created += 1
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _err_n += 1
+            _err_first = _err_first or str(e)
         for col in live_cols:
             if col in LINK_COLS and col not in idx_cols:
                 idx_name = "idx_%s_%s" % (t, col)
@@ -1150,9 +1173,13 @@ def ensure_indexes(db=None):
                         'CREATE INDEX IF NOT EXISTS "%s" ON "%s"("%s")' % (idx_name, t, col)
                     )
                     created += 1
-                except sqlite3.Error:
+                except sqlite3.Error as e:
                     pass
+                    _err_n += 1
+                    _err_first = _err_first or str(e)
     con.commit()
+    if _err_n:
+        _LOG.emit("db", "ERROR", "ensure_indexes", 0, False, "%d | first: %s" % (_err_n, _err_first))
     # 🔴 V243 (Этап 2, EXPLAIN QUERY PLAN): планировщик выбирает индекс по статистике;
     # свежий индекс без `sqlite_stat1` мог остаться невостребованным. Обновляем статистику
     # только когда что-то создали (тот же путь, что `reindex()`, — без отдельного прогона).
@@ -1160,8 +1187,9 @@ def ensure_indexes(db=None):
         try:
             con.execute("ANALYZE")
             con.commit()
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _LOG.emit("db", "ERROR", "ensure_indexes", 0, False, str(e))
     con.close()
     print("создано индексов: %d" % created)
     # 🔴 V187: СБРОС КЭША ПРОВЕРКИ. Без этого повторный `check --full` в течение TTL (5 мин)
@@ -1370,7 +1398,8 @@ def _table_row_count(cur, table):
     """Число строк таблицы (или None, если таблицы нет)."""
     try:
         return cur.execute('SELECT COUNT(*) FROM "%s"' % table).fetchone()[0]
-    except sqlite3.Error:
+    except sqlite3.Error as e:
+        _LOG.emit("db", "WARN", "table_row_count", 0, False, "%s | %s" % (table, e))
         return None
 
 
@@ -1379,7 +1408,8 @@ def _table_distinct(cur, table, col):
     try:
         return cur.execute('SELECT COUNT(DISTINCT "%s") FROM "%s"'
                            % (col, table)).fetchone()[0]
-    except sqlite3.Error:
+    except sqlite3.Error as e:
+        _LOG.emit("db", "WARN", "table_distinct", 0, False, "%s.%s | %s" % (table, col, e))
         return None
 
 
@@ -1553,12 +1583,17 @@ def _doctor_data(db_path=None):
         res["orphans_live"] = [o for o in res["orphans_live"]
                                if (o.get("real", o["count"]) - o.get("outside", 0)) > 0]
         # V198: расхождение НАБОРОВ моделей (снимки/связи/граф) — признак «разных генераций».
-        res["model_sets"] = {
-            "snapshots": _table_distinct(cur, "snapshots", "model"),
-            "links_parent": _table_distinct(cur, "links", "parent"),
-            "links_child": _table_distinct(cur, "links", "child"),
-            "graph_nodes": _table_distinct(cur, "graph_nodes", "model"),
-        }
+        try:
+            res["model_sets"] = {
+                "snapshots": None if not _has_table(cur, "snapshots") else _table_distinct(cur, "snapshots", "model"),
+                "links_parent": None if not _has_table(cur, "links") else _table_distinct(cur, "links", "parent"),
+                "links_child": None if not _has_table(cur, "links") else _table_distinct(cur, "links", "child"),
+                "graph_nodes": None if not _has_table(cur, "graph_nodes") else _table_distinct(cur, "graph_nodes", "model"),
+            }
+        except sqlite3.OperationalError as e:
+            res["model_sets"] = {"snapshots": None, "links_parent": None,
+                                  "links_child": None, "graph_nodes": None}
+            _LOG.emit("db", "WARN", "doctor.model_sets", 0, False, str(e))
 
         # ── дубли / само-связи ──
         res["links"] = _links_diag(cur, "links")
@@ -1939,6 +1974,8 @@ def _repair_plan(cur):
     они Purge-safe и очистке НЕ подлежат.
     """
     plan = {}
+    _err_n = 0
+    _err_first = ""
     specs = (("links", ("parent", "child"), "source", ("parent", "child", "source", "kind")),
              ("graph_edges", ('"from"', '"to"'), "kind", ('"from"', '"to"', "kind")))
     for table, self_cols, _extra, key_cols in specs:
@@ -1954,8 +1991,10 @@ def _repair_plan(cur):
             info["self_links"] = cur.execute(
                 'SELECT COUNT(*) FROM "%s" WHERE lower("%s") = lower("%s")' % (table, a, b)
             ).fetchone()[0]
-        except sqlite3.Error:
+        except sqlite3.Error as e:
             pass
+            _err_n += 1
+            _err_first = _err_first or str(e)
         # ключ дедупликации — только из реально существующих колонок
         use_cols = [c for c in key_cols if c.strip('"') in cols]
         if len(use_cols) >= 2:
@@ -1968,9 +2007,13 @@ def _repair_plan(cur):
                 ).fetchone()
                 info["dup_groups"] = row[0] or 0
                 info["dup_extra"] = int(row[1] or 0)
-            except sqlite3.Error:
+            except sqlite3.Error as e:
                 pass
+                _err_n += 1
+                _err_first = _err_first or str(e)
         plan[table] = info
+    if _err_n:
+        _LOG.emit("db", "ERROR", "repair_plan", 0, False, "%d | first: %s" % (_err_n, _err_first))
     return plan
 
 
@@ -2115,8 +2158,9 @@ def _uf_plan(cur):
         row = cur.execute(
             "SELECT COUNT(*), COALESCE(SUM(LENGTH(model)), 0) FROM unknown_fields "
             "WHERE model IS NOT NULL AND LENGTH(model) > ? AND model NOT LIKE ?",
-            (UF_VALUE_MAX, "%(обрезано%")).fetchone()
-    except sqlite3.Error:
+            (UF_VALUE_MAX, "%(обрезано%)")).fetchone()
+    except sqlite3.Error as e:
+        _LOG.emit("db", "ERROR", "uf_plan", 0, False, str(e))
         return None
     n = row[0] or 0
     total = int(row[1] or 0)
@@ -2389,8 +2433,9 @@ def _automaint_save(db_path, data):
     try:
         with open(_automaint_cache_path(db_path), "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False)
-    except OSError:
+    except OSError as e:
         pass
+        _LOG.emit("db", "ERROR", "automaint_save", 0, False, str(e))
 
 
 def _automaint_may_vacuum(db_path):
