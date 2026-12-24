@@ -372,41 +372,51 @@ def _mig_2_to_3(con):
     # ЛЕЧЕНИЕ: НЕ трогаем каналы `dwg`/`mfg` — у них имя с расширением ЗАКОННО (это имя файла модели,
     # как его записал Creo). Чистим двойников ТОЛЬКО среди составных каналов (`plm_tree`, `asm_comp`,
     # `family`, `mentions`) — там расширение действительно лишнее.
+    _del_err = 0                              # V270: глухой DELETE в миграции — считаем
+    _failed = []
     for pat in ("%.ASM", "%.PRT", "%.DRW", "%.asm", "%.prt", "%.drw", "%.m_p", "%.M_P"):
         try:
             cur.execute("DELETE FROM links WHERE child LIKE ? "
                         "AND COALESCE(source,'') NOT IN ('dwg','mfg')", (pat,))
         except sqlite3.Error:
-            pass
+            _del_err += 1
+            _failed.append("links_like" + pat)
     # 2) само-связи: сборка «входит сама в себя»
     try:
         cur.execute("DELETE FROM links WHERE LOWER(parent)=LOWER(child)")
     except sqlite3.Error:
-        pass
+        _del_err += 1
+        _failed.append("links_self")
     # 3) раздутая достройка: перестроится из чистых данных
     try:
         cur.execute("DELETE FROM links WHERE COALESCE(origin,'')='built'")
     except sqlite3.Error:
-        pass
+        _del_err += 1
+        _failed.append("links_built")
     # 3б) 🔴 V172: МУСОР НАСЛОЕНИЯ («обратное обратное …») в derived — от зацикливания достройки.
     #     Замер боевой базы: 408 строк с двойным «обратное», 3 049 с любым «обратное».
     #     Все `built` сносим, «обратные» виды — тоже (перестроятся чисто, см. `_pairs_kind` V172).
     try:
         cur.execute("DELETE FROM derived WHERE COALESCE(origin,'')='built'")
     except sqlite3.Error:
-        pass
+        _del_err += 1
+        _failed.append("derived_built")
     try:
         cur.execute("DELETE FROM derived WHERE kind LIKE '%обратно%' AND kind LIKE '%обратно%обратно%'")
     except sqlite3.Error:
-        pass
+        _del_err += 1
+        _failed.append("derived_double")
     # 4) граф: перестроится построителем
     for t in ("graph_edges", "graph_nodes", "graph_metrics"):
         if _has_table(cur, t):
             try:
                 cur.execute("DELETE FROM [%s]" % t)
             except sqlite3.Error:
-                pass
+                _del_err += 1
+                _failed.append(t)
     con.commit()
+    if _del_err:
+        print("  ОШИБКА DELETE (%d): %s | _mig_2_to_3" % (_del_err, ",".join(_failed)))
 
 
 def _mig_3_to_4(con):

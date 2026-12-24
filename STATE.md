@@ -1,5 +1,9 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 24.12.2026 21:20 · **V270** — целостность «ничего не отбрасывать»: счётчики `_del_err` (DELETE в `_mig_2_to_3`, `plm_database.py:375`) и `_parse_err` (`outline_mm` в `plm_scanner.extract_matrices`, `:1108`); `log_line` в `plm_settings.py:626,785` и `plm_http.py:65`; `self._log` на `OSError` в `plm_api.py:219/235/250/256`; единый `plm_graph.topo_neighbors` (`:223`) подключён в `analog_index_worker.py:242` и `geo_similarity_worker.py:165` (дубль `graph_edges→links` снят) + `tests/test_topo_neighbors_v270.py`.
+> · Чинён блокер V269: 3 мёртвых статических алиаса в `plm_queries.py` (`service_models`/`published`/`norm_path`) — импорт `plm_queries` восстановлен (`IMPORT OK`).
+> · Тесты: 18/18 профильных зелёные + `test_no_grow_normal/full`; `ruff_check` F821=0; шара `Z:` не тронута; `debug\_smoke_v87.py` не запускался.
+
 > **Обновлено:** 23.12.2026 23:15Z · **V267 (нога P25, ноги P24/P25)** — блок «🔄 Обновление программы (раскатка на шару)» во вкладке «Настройки» веб-витрины: `ui/plm/plm.js:1116` (upBlock/upWire) + `ui/plm/plm.css:187`; поле «Папка PLM на шаре (update_target)» сохраняется через `POST /api/plm/settings`, кнопки — `GET /api/plm/update/status` и `POST /api/plm/update/apply` (dialog подтверждения, apply=true), отчёт: статус/версии/файлы/бэкап/схема БД.
 > · Тест `tests/test_web_updater_v267.py` — зелёный (песочница `D:\AI\tmp\plm_v267_sandbox`, гейты реестра token/plm); `tool.json` — V267; манифест пересобран после правки STATE.md, `--verify` — exit 0.
 > · В git — адресный коммит pathspec (plm_updater.py, plm_web_api.py, plm_nav_api.py, plm.js, plm.css, тест, plm_reader.py, tool.json, version.json, STATE.md), без push; серверы 8765/8767 — адресный рестарт по PID, `/api/plm/update/status` отвечает JSON на бэкенде и через прокси витрины.

@@ -215,8 +215,8 @@ class AgentApi:
             with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(res, fh, ensure_ascii=False, indent=2)
             self._replace_retry(tmp, path)
-        except OSError:
-            pass
+        except OSError as e:
+            self._log('[API] запись ответа не удалась (%s): %s' % (path, e), 'err')
         ok = res.get('ok')
         self._log('[API] %-14s -> %s' % (res.get('cmd'),
                   'OK' if ok else res.get('error')), 'ok' if ok else 'err')
@@ -231,8 +231,8 @@ class AgentApi:
                            reverse=True)
             for old in files[self.keep_out:]:
                 self._unlink(os.path.join(self.dout, old))
-        except OSError:
-            pass
+        except OSError as e:
+            self._log('[API] ротация out не удалась: %s' % e, 'err')
 
     def _purge_stale_in(self, max_age=600):
         """Убирает «осиротевшие» файлы в in старше max_age секунд: команды клиента,
@@ -246,14 +246,14 @@ class AgentApi:
                     continue
                 if now - os.path.getmtime(p) > max_age:
                     self._unlink(p)
-        except OSError:
-            pass
+        except OSError as e:
+            self._log('[API] очистка in не удалась: %s' % e, 'err')
 
     def _unlink(self, path):
         try:
             os.remove(path)
-        except OSError:
-            pass
+        except OSError as e:
+            self._log('[API] unlink не удался (%s): %s' % (path, e), 'err')
 
     def _replace_retry(self, src, dst, tries=8, pause=0.05):
         """os.replace с коротким повтором. На Windows замена может отказать (файл открыт,

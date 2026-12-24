@@ -622,8 +622,8 @@ def _validate_settings(out):
         if int(out.get("graph_media_limit") or 0) == 25000:
             out["graph_media_limit"] = 0
             log_line("settings: graph_media_limit 25000 (устаревший потолок) → 0 (без предела)")
-    except Exception:
-        pass
+    except Exception as e:
+        log_line("settings: graph_media_limit не нормализован (%s)" % e, "ERROR")
     return out
 def _rotate_settings_backups(keep=None):
     """Оставить последние `keep` файлов в settings\\backup_settings; старые удалить.
@@ -781,8 +781,8 @@ def save_settings_file(settings, path=None):
         try:
             if os.path.isfile(tmp):
                 os.remove(tmp)
-        except Exception:
-            pass
+        except Exception as e2:
+            log_line("settings: временный файл не убран (%s): %s" % (tmp, e2), "ERROR")
         return False
 
 

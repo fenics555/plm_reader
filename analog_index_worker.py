@@ -25,6 +25,7 @@ import re
 import sqlite3
 import sys
 import time
+from plm_graph import topo_neighbors
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT = os.path.dirname(HERE)
@@ -238,12 +239,9 @@ def _topo_sig(con, model):
         if other and not _garbage(other):
             nbrs.add(other)
     if not nbrs:
-        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (model,)):
-            if r[0] and not _garbage(r[0]):
-                nbrs.add(r[0])
-        for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (model,)):
-            if r[0] and not _garbage(r[0]):
-                nbrs.add(r[0])
+        for other in topo_neighbors(con, model):
+            if other != model and not _garbage(other):
+                nbrs.add(other)
     return {
         "in": deg_in, "out": deg_out, "degree": deg_in + deg_out,
         "cluster": _deg_cluster(deg_in + deg_out), "kinds": kinds,

@@ -60,7 +60,9 @@ def _settings():
     try:
         import plm_settings
         return plm_settings.load_settings_file() or {}
-    except Exception:
+    except Exception as e:
+        import plm_settings as _ps_log
+        _ps_log.log_line("http: настройки не прочитаны (%s) — дефолты" % e, "ERROR")
         return {}
 
 

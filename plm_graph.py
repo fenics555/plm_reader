@@ -220,6 +220,33 @@ def plm_edges():
 
 
 
+def topo_neighbors(con, model):
+    """V270: ЕДИНЫЙ источник соседей модели — `graph_edges`, при пустоте — fallback `links`.
+
+    Дубль `graph_edges -> links` жил в `analog_index_worker._topo_sig` и
+    `geo_similarity_worker._topo_set` (один код в двух worker'ах) — теперь дом один.
+    Возвращает `set` без сортировки; фильтрация имён — на стороне вызывающего.
+    """
+    nb = set()
+    try:                               # noqa: S110 — старой схемы может не быть
+        for r in con.execute(
+                "SELECT DISTINCT other FROM ("
+                "SELECT \"to\" AS other FROM graph_edges WHERE \"from\"=? "
+                "UNION SELECT \"from\" AS other FROM graph_edges WHERE \"to\"=?)", (model, model)):
+            if r[0]:
+                nb.add(r[0])
+    except Exception:                  # noqa: BLE001, S110 — старой схемы может не быть
+        pass
+    if not nb:
+        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (model,)):
+            if r[0]:
+                nb.add(r[0])
+        for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (model,)):
+            if r[0]:
+                nb.add(r[0])
+    return nb
+
+
 def collect_from_db(media_dir=None):
     """Узлы и рёбра из базы plm_reader (+ превью и размеры из файлов, если доступны).
 

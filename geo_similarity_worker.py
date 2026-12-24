@@ -21,6 +21,7 @@ import os
 import sqlite3
 import sys
 import time
+from plm_graph import topo_neighbors
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT = os.path.dirname(HERE)
@@ -161,24 +162,7 @@ def _geo_hist(con, model):
 
 
 def _topo_set(con, model):
-    nb = set()
-    try:
-        for r in con.execute(
-                "SELECT DISTINCT other FROM ("
-                "SELECT \"to\" AS other FROM graph_edges WHERE \"from\"=? "
-                "UNION SELECT \"from\" AS other FROM graph_edges WHERE \"to\"=?)", (model, model)):
-            if r[0]:
-                nb.add(r[0])
-    except sqlite3.Error:
-        pass
-    if not nb:
-        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (model,)):
-            if r[0]:
-                nb.add(r[0])
-        for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (model,)):
-            if r[0]:
-                nb.add(r[0])
-    return sorted(nb)
+    return sorted(topo_neighbors(con, model))
 
 
 def _fingerprint(con, model):

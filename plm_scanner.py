@@ -1105,12 +1105,13 @@ def extract_matrices(raw, anchors):
     """
     out = []
     _seenm = set()
+    _parse_err = 0                            # V270: глухой разбор outline_mm — считаем
     try:
         bbox = _CR.outline_bbox_mm(raw)
         if bbox:
             out.append({"field": "outline_mm", "dims": (2, 3), "values": list(bbox)})
     except Exception:
-        pass
+        _parse_err += 1
     pos = raw.find(b"\xf9")
     while pos >= 0:
         j = pos - 1
@@ -1146,6 +1147,8 @@ def extract_matrices(raw, anchors):
                         vals.append(round(v, 6))
                 out.append({"field": name, "dims": [raw[pos+1], raw[pos+2]], "values": vals[:16]})
         pos = raw.find(b"\xf9", pos + 1)
+    if _parse_err:
+        print("  ОШИБКА разбора outline_mm (%d): extract_matrices" % _parse_err)
     return out
 
 
