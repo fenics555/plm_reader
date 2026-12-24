@@ -136,6 +136,9 @@ V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фа�
 V236: `rules-list` (read), `rules-preview` (read), `rules-check` (read), `analog-search` (read, `json|csv`),
 `analog-index` (write, `start|stop|rebuild|status`; `apply=true` для write-действий), `health` (read) —
 `self_diag.py` / `plm_bridges.py`; HTTP `GET /api/plm/health`; UI common uses `tool.json` commands.
+V268: `GET /api/plm/blueprint` (read) — сводка 4 узлов конвейера для Blueprint-карты
+«Карта работы» в /plm/ (ro-COUNT, TTL-кэш 60 с, к шаре не обращается); прокси 8765→8767 —
+`agent\plm_nav_api.py`. Тест: `tests/test_blueprint_v268.py`.
 
 ## 6. Обновление / релиз
 - `APP_VERSION` на диске — `V228` (plm_reader.py:37); `version.json` пересобирается из него.

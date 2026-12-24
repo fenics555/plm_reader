@@ -1869,7 +1869,7 @@ def workers_status():
         except Exception as e:
             out["workers"].append({"name": name, "error": str(e)})
     try:
-        reg = json.loads(Path(r"D:\AI\log\urn\cline\sessions_registry.json").read_text(encoding="utf-8-sig"))
+        reg = json.loads(Path(r"D:\AI\tmp\log\urn\cline\sessions_registry.json").read_text(encoding="utf-8-sig"))
         ent = reg.get("entries") if isinstance(reg, dict) else reg
         for s in ent or []:
             out["sessions"].append({"sid": s.get("sid"), "kind": s.get("kind"),
@@ -1955,6 +1955,138 @@ def widget_html(model):
             'var c = document.getElementById("plm3d-c");\nwindow.MESH3D.render(c, DATA);\n'
             'document.getElementById("plm3d-info").textContent = DATA.verts.length + " вершин, " + '
             'DATA.faces.length + " граней, " + DATA.model;\n</script>')
+
+
+_BP_TTL = 60
+_BP_CACHE = {"t": 0.0, "data": None}
+
+def blueprint_status(force=False):
+    """V268 (нога B1): сводка 4 узлов конвейера для GET /api/plm/blueprint.
+    Строго `mode=ro` через `_con()`, только COUNT, без обхода дерева; к шаре (Z:) не
+    обращается: узел 3 даёт честный статус без check() (§4.2, правило шары). Сам файл
+    активной БД может лежать рядом со складом — это штатный путь V266.
+    P3 ревью: TTL-кэш 60 с — горячая ручка не гоняет COUNT/updater на каждый loads."""
+    now = time.time()
+    if not force and _BP_CACHE["data"] is not None and now - _BP_CACHE["t"] < _BP_TTL:
+        return _BP_CACHE["data"]
+    nodes = []
+
+    def _cnt(sql):
+        try:
+            r = _one(sql)
+            return int(r["c"]) if r and r.get("c") is not None else 0
+        except Exception as e:                      # noqa: BLE001
+            _home("api", "WARN", "blueprint_cnt", msg=str(e), sql=sql)
+            return None
+
+    try:
+        import plm_settings as _S
+        st = _S.load_settings_file()
+        st_err = ""
+    except Exception as e:                          # noqa: BLE001
+        st = {}
+        st_err = str(e)
+
+    # — Узел 1. Склад Creo (настройки + время последнего скана из `changes`) —
+    n1 = {"node": "Склад Creo", "ok": None, "status": "", "action_needed": "", "metrics": {}}
+    n1["metrics"]["folders"] = len(st.get("folders") or [])
+    n1["metrics"]["exclude"] = len(st.get("exclude") or [])
+    try:
+        r = _one("SELECT MAX(ts) AS ts FROM changes")
+        n1["metrics"]["last_scan"] = r["ts"] if r and r.get("ts") else None
+    except Exception as e:                          # noqa: BLE001
+        n1["metrics"]["last_scan_error"] = str(e)
+    n1["ok"] = bool(n1["metrics"]["folders"])
+    n1["status"] = "настроено" if n1["ok"] else "не настроено"
+    n1["action_needed"] = "" if n1["ok"] else "задать 'folders' в настройках"
+    if st_err:
+        n1["metrics"]["settings_error"] = st_err
+    nodes.append(n1)
+
+    # — Узел 2. Единая БД и связи (счётчики по реальным таблицам plm_schema.py) —
+    n2 = {"node": "Единая БД и связи", "ok": None, "status": "", "action_needed": "", "metrics": {}}
+    for key in ("snapshots", "links", "media", "mesh_blobs"):
+        n2["metrics"][key] = _cnt("SELECT COUNT(*) AS c FROM " + key)
+    try:
+        import plm_database as _DB
+        code_v = int(_DB.SCHEMA_VERSION)
+        db_v = int(_DB.schema_version(str(LOCAL_DB)))
+        n2["metrics"]["schema"] = {"code": code_v, "db": db_v, "match": code_v == db_v}
+        n2["ok"] = code_v == db_v and all(n2["metrics"][k] is not None
+                                          for k in ("snapshots", "links", "media", "mesh_blobs"))
+    except Exception as e:                          # noqa: BLE001
+        n2["metrics"]["schema_error"] = str(e)
+    cnt_failed = any(n2["metrics"][k] is None for k in ("snapshots", "links", "media", "mesh_blobs"))
+    n2["status"] = "сходится" if n2["ok"] else ("сбой COUNT" if cnt_failed else "нечего проверять")
+    n2["action_needed"] = "" if n2["ok"] else ("проверить доступность БД" if cnt_failed
+                                                else "мигрировать базу (plm_database.migrate)")
+    nodes.append(n2)
+
+    # — Узел 3. Обновление на шару —
+    n3 = {"node": "Обновление на шару", "ok": None, "status": "", "action_needed": "", "metrics": {}}
+    n3["metrics"]["app_version"] = getattr(_engine, "VERSION", None)
+    target = str((st or {}).get("update_target") or "").strip()
+    n3["metrics"]["update_target"] = target or None
+    if not target:
+        n3["status"] = "путь не задан"
+        n3["action_needed"] = "задать update_target в настройках"
+    elif target.upper().startswith("Z:") or target.startswith("\\\\"):
+        # V268 (P1/P9 ревью): к Z:/UNC не обращаемся (§4.2, правило шары) — честный статус без check()
+        n3["status"] = "настроен (шара Z:); агент не проверяет"
+        n3["action_needed"] = "шару обновляет только владелец лично (правило шары)"
+    elif not os.path.isdir(target):
+        n3["ok"] = False
+        n3["status"] = "путь недоступен"
+        n3["action_needed"] = "проверить доступность update_target"
+    else:
+        try:
+            import plm_updater as _U
+            res = _U.check(target)
+            n3["metrics"]["check"] = {k: res.get(k) for k in
+                                      ("mode", "status", "source_version", "target_version")}
+            n3["metrics"]["changed_count"] = len(res.get("changed") or [])
+            n3["ok"] = bool(res.get("ok"))
+            n3["status"] = str(res.get("status") or "")
+            n3["action_needed"] = res.get("error") or ("есть обновление — по процедуре релиза"
+                                                       if n3["status"] == "доступно обновление" else "")
+        except Exception as e:                      # noqa: BLE001
+            n3["ok"] = False
+            n3["status"] = "сбой check: %s" % e
+            n3["action_needed"] = "проверить plm_updater"
+    nodes.append(n3)
+
+    # — Узел 4. Выгрузка на сайт / Пакеты —
+    n4 = {"node": "Выгрузка на сайт / Пакеты", "ok": None, "status": "", "action_needed": "", "metrics": {}}
+    env_db = os.environ.get("PLM_EXCHANGE_DB")
+    ex_db = Path(env_db) if env_db else PLM_DIR.parent / "agent" / "data" / "exchange.db"
+    n4["metrics"]["exchange_db"] = str(ex_db)
+    if ex_db.is_file():
+        try:
+            uri = "file:%s?mode=ro" % urllib.parse.quote(str(ex_db).replace("\\", "/"))
+            con = sqlite3.connect(uri, uri=True, timeout=8)
+            try:
+                r = con.execute("SELECT COUNT(*) AS c, MAX(created) AS last FROM packages").fetchone()
+                n4["metrics"]["packages"] = {"count": int(r[0]), "last": r[1]}
+            finally:
+                con.close()
+            n4["ok"] = True
+            n4["status"] = "пакеты есть"
+            n4["action_needed"] = ""
+        except Exception as e:                      # noqa: BLE001
+            n4["status"] = "сбой чтения exchange.db: %s" % e
+            n4["action_needed"] = "проверить exchange.db"
+    else:
+        n4["status"] = "НЕТ ДАННЫХ: exchange.db не найден"
+        n4["action_needed"] = "пакеты не создавались (plm_exchange_export)"
+    n4["metrics"]["product_map"] = None            # НЕТ ДАННЫХ: файл на диске не найден поиском
+    n4["status"] += " · product_map.json: НЕТ ДАННЫХ (файл не найден поиском по диску)"
+    nodes.append(n4)
+
+    result = {"ok": True, "endpoint": "/api/plm/blueprint", "db": _db(), "nodes": nodes}
+    if not any(str(n.get("status") or "").startswith("сбой") for n in nodes):   # P10 ревью: сбой не кэшируем
+        _BP_CACHE["t"] = time.time()
+        _BP_CACHE["data"] = result
+    return result
 
 
 def handle_get(handler, p, qs):
@@ -2172,6 +2304,9 @@ def handle_get(handler, p, qs):
             return auth.json_response(handler, scan_status())
         if p == "/api/plm/worker/diagnose":
             return auth.json_response(handler, worker_diagnose())
+        if p == "/api/plm/blueprint":
+            # V268 (нога B1): GET /api/plm/blueprint — сводка 4 узлов конвейера
+            return auth.json_response(handler, blueprint_status())
         return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
     except FileNotFoundError as e:
         return auth.json_response(handler, {"ok": False, "error": str(e)}, 404)

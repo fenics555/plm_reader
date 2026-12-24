@@ -1,37 +1,40 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLM Navigator — PLM Reader V254</title>
-<link rel="stylesheet" href="/plm/plm.css?v=V254">
+<title>PLM Navigator — PLM Reader V266</title>
+<link rel="stylesheet" href="/plm/plm.css?v=V268">
 </head>
 <body>
 <header id="topbar">
-  <div class="brand"><span class="logo">◈</span> PLM NAVIGATOR <span class="ver">V254</span></div>
+  <div class="top-row">
+    <div class="brand"><span class="logo">◈</span> PLM NAVIGATOR <span class="ver">V266</span></div>
+    <nav id="modes">
+      <button class="mode" data-mode="map">🗺 Карта работы</button>
+      <button class="mode active" data-mode="tops">Топ-сборки</button>
+      <button class="mode" data-mode="tree">Дерево</button>
+      <button class="mode" data-mode="graph">Граф</button>
+      <button class="mode" data-mode="bom">Сводный BOM</button>
+      <button class="mode" data-mode="compare">Аудит КД и Сравнение</button>
+      <button class="mode" data-mode="where">Где применяется</button>
+      <button class="mode" data-mode="admin">Админ БД</button>
+      <button class="mode" data-mode="settings">Настройки</button>
+      <button class="mode" data-mode="packages">Пакеты обмена</button>
+      <button class="mode" data-mode="schedule">Планировщик</button>
+      <button class="mode" data-mode="rules">Конструктор правил</button>
+      <button class="mode" data-mode="analogs">Поисковик аналогов</button>
+      <button class="mode" data-mode="logs">Логи</button>
+      <button class="mode" data-mode="river">Река времени</button>
+      <button class="mode" data-mode="flower">Цветок / Роза</button>
+    </nav>
+    <a class="back" href="/" title="Вернуться в главный пульт Агента">← В пульт Агента</a>
+  </div>
+  <div id="state" class="state">…</div>
   <div class="search-wrap">
     <input id="search" type="search" placeholder="Поиск: обозначение, наименование, материал, путь…" autocomplete="off">
     <div id="search-hint" class="hint"></div>
   </div>
-  <nav id="modes">
-    <button class="mode active" data-mode="tops">Топ-сборки</button>
-    <button class="mode" data-mode="tree">Дерево</button>
-    <button class="mode" data-mode="graph">Граф</button>
-    <button class="mode" data-mode="bom">Сводный BOM</button>
-    <button class="mode" data-mode="compare">Аудит КД и Сравнение</button>
-    <button class="mode" data-mode="where">Где применяется</button>
-    <button class="mode" data-mode="admin">Админ БД</button>
-    <button class="mode" data-mode="settings">Настройки</button>
-    <button class="mode" data-mode="packages">Пакеты обмена</button>
-    <button class="mode" data-mode="schedule">Планировщик</button>
-    <button class="mode" data-mode="rules">Конструктор правил</button>
-    <button class="mode" data-mode="analogs">Поисковик аналогов</button>
-    <button class="mode" data-mode="logs">Логи</button>
-    <button class="mode" data-mode="river">Река времени</button>
-    <button class="mode" data-mode="flower">Цветок / Роза</button>
-  </nav>
-  <div id="state" class="state">…</div>
-  <a class="back" href="/" title="Вернуться в главный пульт Агента">← В пульт Агента</a>
 </header>
 
 <main id="layout">
@@ -127,7 +130,7 @@
   <p>PLM Navigator использует токен витрины. Войдите в Агент и откройте <code>/plm/</code> снова.</p>
   <a class="btn" href="/">Перейти ко входу</a>
 </div>
-<script src="/plm/widget3d.js?v=V251"></script>
-<script src="/plm/plm.js?v=V251"></script>
+<script src="/plm/widget3d.js?v=V268"></script>
+<script src="/plm/plm.js?v=V268"></script>
 </body>
 </html>

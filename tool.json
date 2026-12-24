@@ -1,7 +1,7 @@
 {
   "id": "plm_reader",
   "title": "PLM Reader — данные изделий ИЗ ФАЙЛОВ (без Creo)",
-  "version": "V267",
+  "version": "V268",
   "kind": "act",
   "group": "human",
   "needs_creo": false,
@@ -108,7 +108,7 @@
   ],
   "outputs": {
     "report": "",
-    "log": "D:\\AI\\log\\plm_reader"
+    "log": "D:\\AI\\tmp\\log\\plm_reader"
   },
   "settings": "settings/settings.json",
   "deps": [

@@ -198,3 +198,23 @@ tr.row-ADD td{background:rgba(63,185,80,.08)}tr.row-DEL td{background:rgba(248,8
 .st-item{display:flex;gap:6px;align-items:center}
 .st-item .st-in{flex:1;max-width:420px;font-family:var(--mono);font-size:11.5px}
 .st-item .mini, .st-list .mini{font-size:11px;padding:4px 8px}
+/* V268 (нога B2): Blueprint-карта работы — новые правила, существующие не переписаны */
+.bp-title{margin:0 0 10px;font-size:14px}
+.bp-flow{display:flex;flex-direction:column;gap:6px}
+.bp-card{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.bp-top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.bp-top b{font-size:13px}
+.bp-step{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+.bp-lamp{width:10px;height:10px;border-radius:50%;display:inline-block;flex:0 0 10px}
+.bp-lamp.ok{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.bp-lamp.warn{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.bp-num{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.bp-chip{font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--bg3);border:1px solid var(--line);border-radius:6px;padding:2px 6px}
+.bp-chip b{color:var(--accent);margin-right:4px}
+.bp-status{font-size:12px;color:var(--muted);margin-bottom:6px;word-break:break-all}
+.bp-block{border-top:1px solid var(--line);padding:6px 0}
+.bp-block h5{margin:0 0 4px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.bp-block p{margin:0;font-size:12.5px;line-height:1.45}
+.bp-arrow{align-self:center;color:var(--accent);font-size:18px;line-height:1}
+.bp-out{margin:10px 0 0;white-space:pre-wrap;background:#0a0e13;border:1px solid var(--line);border-radius:8px;padding:8px;font:11.5px/1.4 var(--mono);color:var(--muted);max-height:160px;overflow:auto}
+.bp-help ol{margin:0;padding-left:18px;font-size:12.5px;line-height:1.5}

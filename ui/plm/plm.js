@@ -1336,6 +1336,107 @@
       'src="' + src + '" title="' + esc(label) + '"></iframe></div>';
   }
 
+  // V268 (нога B2): вкладка «🗺 Карта работы» — Blueprint-схема конвейера из 4 узлов.
+  // Цифры — существующий GET /api/plm/blueprint (нога B1); кнопки вызывают только
+  // существующие штатные действия/вкладки: скан (тот же механизм, что st-scan / adm-scan),
+  // Топ-сборки, админ-апдейтер, Пакеты обмена. Новых endpoints нет.
+  var BP_STEPS = [
+    { n: 1, title: 'Файлы Creo', act: 'scan', actLabel: 'Просканировать новые',
+      here: 'Файлы Creo в папках из «Папок сканирования» (Настройки). Карта показывает: заданы ли папки и когда был последний скан.',
+      press: 'Кнопка повторяет штатный скан (тот же вызов, что «СКАНИРОВАТЬ» в Настройках): apply=true, запись только в локальную базу, UNC отбраковывается.',
+      seen: 'Новые и изменённые обозначения появляются в «Топ-сборках» и «Дереве», у файлов — бейдж «Требует регенерации».' },
+    { n: 2, title: 'Единая БД и граф', act: 'tops', actLabel: 'Открыть Топ-сборки',
+      here: 'Единая локальная база PLM: узлы, рёбра связей, media, версия схемы. Видно, совпадает ли версия кода с версией базы.',
+      press: 'Переход на существующую вкладку «Топ-сборки»; связи с легендой каналов — вкладка «Граф».',
+      seen: 'Список верхних сборок по children/дате; клик по детали открывает карточку справа.' },
+    { n: 3, title: 'Обновление на шару', act: 'admin', actLabel: 'Проверить / Обновить шару',
+      here: 'Узел и источник релиза (version.json, sha256). Шара — только по процедуре релиза и только владельцем; UI-апдейтер работает с рабочей версией узла.',
+      press: 'Здесь — проверка по тому же штатному status-endpoint; кнопка «Обновить (apply)» живёт на вкладке «Админ БД», блок «Обновление системы» (автобэкап + автооткат).',
+      seen: 'Отчёт: что отличается и сколько файлов; после apply версия узла растёт, запись видна в «Логах».' },
+    { n: 4, title: 'Выгрузка на сайт', act: 'packages', actLabel: 'Пакеты обмена',
+      here: 'Пакеты обмена в exchange.db — экспорт и импорт для сайта и других узлов.',
+      press: 'Переход на существующую вкладку «Пакеты обмена» — список пакетов, импорт, просмотр.',
+      seen: 'Список пакетов с датами; экспорт по модели — файл, который передаётся сайту или другому узлу.' }
+  ];
+
+  function bpLamp(n) {
+    return '<span class="bp-lamp ' + (n.ok ? 'ok' : 'warn') + '" title="' +
+      (n.ok ? 'готово' : 'нужно действие') + '"></span>';
+  }
+  function bpMetrics(m) {
+    var keys = Object.keys(m || {});
+    if (!keys.length) return '';
+    return '<div class="bp-num">' + keys.map(function (k) {
+      var v = m[k];
+      if (v && typeof v === 'object') v = JSON.stringify(v);
+      return '<span class="bp-chip"><b>' + esc(k) + '</b>' + esc(String(v == null ? '—' : v)) + '</span>';
+    }).join('') + '</div>';
+  }
+  function bpCardHtml(st, n) {
+    return '<div class="bp-card">' +
+      '<div class="bp-top">' + bpLamp(n) + '<span class="bp-step">' + st.n + '</span><b>' + esc(n.node || st.title) + '</b></div>' +
+      bpMetrics(n.metrics) +
+      (n.status ? '<div class="bp-status">' + esc(n.status) + '</div>' : '') +
+      '<div class="bp-block"><h5>Что здесь</h5><p>' + esc(st.here) + '</p></div>' +
+      '<div class="bp-block"><h5>Что нажать</h5><p>' + esc(st.press) + '</p>' +
+      '<div class="btnrow"><button class="btn" data-bp-act="' + st.act + '">' + esc(st.actLabel) + '</button></div></div>' +
+      '<div class="bp-block"><h5>Какой результат увидишь</h5><p>' + esc(st.seen) + '</p></div>' +
+      (n.action_needed ? '<div class="badge warn">нужно: ' + esc(n.action_needed) + '</div>' : '') +
+      '</div>';
+  }
+  function bpHelp() {
+    return '<div class="panel bp-help"><h3>Шпаргалка: как работать с карточкой детали</h3><ol>' +
+      '<li>Поиск или фильтр слева — список объектов.</li>' +
+      '<li>Клик по детали — карточка справа.</li>' +
+      '<li>Справа: 3D, параметры и «Где применяется».</li></ol></div>';
+  }
+  function bpOut(t) {
+    var el = $('bp-out');
+    if (el) el.textContent = t;
+  }
+  function bpScan() {
+    api('/api/plm/scan/status').then(function (d) {
+      var roots = (d.root_folders || []).filter(Boolean);
+      if (!roots.length) { bpOut('скан: нет папок — заполните «Папки сканирования» в Настройках'); return; }
+      if (!confirm('Сканировать папки из настроек?\n' + roots.join('\n') + '\napply=true · запись только в локальную базу')) return;
+      api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots } })
+        .then(function (x) { bpOut('скан: ' + (x.msg || 'запущено')); })
+        .catch(function (e) { bpOut('скан: ошибка ' + e.message); });
+    }).catch(function (e) { bpOut('скан: ошибка ' + e.message); });
+  }
+  function bpCheck() {
+    api('/api/plm/system/update/status').then(function (u) {
+      if (!u.ok) { bpOut('апдейтер: ' + u.error); return; }
+      bpOut('апдейтер: цель ' + (u.target || '—') + ' · ' + (u.target_version || '?') +
+        ' · изменено ' + ((u.changed || []).length) + ' / ' + (u.total || 0) + ' · ' + (u.source_version || '?'));
+    }).catch(function (e) { bpOut('апдейтер: ошибка ' + e.message); });
+  }
+  function renderBp(d) {
+    var nodes = d.nodes || [];
+    var html = '<h3 class="bp-title">🗺 Карта работы · 4 узла (данные — /api/plm/blueprint)</h3><div class="bp-flow">';
+    BP_STEPS.forEach(function (st, i) {
+      var n = nodes[i] || { node: st.title, ok: null, status: '', action_needed: 'нет данных', metrics: {} };
+      html += bpCardHtml(st, n);
+      if (i < BP_STEPS.length - 1) html += '<div class="bp-arrow">↓</div>';
+    });
+    html += '</div><pre id="bp-out" class="bp-out">—</pre>' + bpHelp();
+    $('content').innerHTML = html;
+    document.querySelectorAll('[data-bp-act]').forEach(function (b) {
+      b.onclick = function () {
+        var act = b.dataset.bpAct;
+        if (act === 'scan') bpScan();
+        else if (act === 'admin') { bpCheck(); setMode('admin'); }
+        else setMode(act);
+      };
+    });
+  }
+  function loadMap() {
+    crumb('Карта работы · конвейер PLM Reader');
+    $('content').innerHTML = '<h3 class="bp-title">🗺 Карта работы</h3><div class="panel"><pre>цифры: загрузка…</pre></div>';
+    api('/api/plm/blueprint').then(function (d) { renderBp(d); })
+      .catch(function (e) { $('content').innerHTML = '<div class="empty">карта: ' + esc(e.message) + '</div>'; });
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -1353,6 +1454,7 @@
     else if (m === 'analogs') loadAnalogs();
     else if (m === 'logs') loadLogs();
     else if (m === 'settings') loadSettings();
+    else if (m === 'map') loadMap();
     else if (m === 'river' || m === 'flower') loadEmbed(m);
   }
 
