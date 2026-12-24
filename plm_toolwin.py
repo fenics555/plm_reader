@@ -4613,7 +4613,8 @@ def run_gui():
                 rc = plm_graph.main()
             except Exception as e:                   # noqa: BLE001
                 try:
-                    root.after(0, lambda: work_stop("PDM-Консоль: ошибка — %s" % e))
+                    err = str(e)
+                    root.after(0, lambda: work_stop("PDM-Консоль: ошибка — %s" % err))
                 except Exception:
                     pass
                 return
@@ -5159,7 +5160,8 @@ def run_gui():
                                  max_mb=float(settings.get("max_size_mb", 24)))
             except Exception as e:
                 try:
-                    root.after(0, lambda: work_stop("проверка не удалась: %s" % e))
+                    err = str(e)
+                    root.after(0, lambda: work_stop("проверка не удалась: %s" % err))
                 except Exception:
                     pass
                 return

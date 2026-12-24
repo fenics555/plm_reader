@@ -923,7 +923,7 @@ def load_page_template():
             i, j = raw.find("<!DOCTYPE"), raw.rfind("</html>")
             if i >= 0 and j > i:
                 return raw[i:j + 7]
-    return PAGE
+    raise RuntimeError("load_page_template: нет шаблона страницы (ни PLM_GRAPH_TEMPLATE, ни plm_graph_page.html рядом)")
 
 
 def collect_from_graph_db(media_dir=None):

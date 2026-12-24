@@ -335,6 +335,7 @@ def _is_parent_record(window, anchor_pos):
     if tail < 0:
         return False
     return True
+def _junk_filter(nm):
     """ЗАМЕНЕНО на структурный отбор (см. `merge_base_parts`).
 
     🔴 ЗАКОН ВЛАДЕЛЬЦА (28.10.2026, дословно): «ИМЕНА ФАЙЛОВ задаются человеком и могут быть

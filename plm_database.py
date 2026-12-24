@@ -2314,6 +2314,7 @@ def normalize_case(db_path=None, dry_run=True, quiet=False):
 
 
 
+def reindex(db=None):
     """Перестроить индексы + ANALYZE (ускорение запросов)."""
     p = _arg_db(db)
     con = connect_safe(p)

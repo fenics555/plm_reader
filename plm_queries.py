@@ -67,8 +67,30 @@ def __getattr__(name):
     return getattr(_engine(), name)
 
 
-globals().update({_h: getattr(__import__("engine"), _h) for _h in _HELPERS
-                  if hasattr(__import__("engine"), _h)})
+_ENGINE_MOD = _engine()   # V269: статические алиасы (ruff F821) — engine полон на импорте блока
+stem = _ENGINE_MOD.stem
+active_db = _ENGINE_MOD.active_db
+real = _ENGINE_MOD.real
+role = _ENGINE_MOD.role
+last_hist = _ENGINE_MOD.last_hist
+user_time = _ENGINE_MOD.user_time
+names = _ENGINE_MOD.names
+params = _ENGINE_MOD.params
+service_stems = _ENGINE_MOD.service_stems
+config_pro_dirs = _ENGINE_MOD.config_pro_dirs
+service_models = _ENGINE_MOD.service_models
+scan_config = _ENGINE_MOD.scan_config
+warehouse_db_dir = _ENGINE_MOD.warehouse_db_dir
+published = _ENGINE_MOD.published
+_versioned = _ENGINE_MOD._versioned
+_base_dir = _ENGINE_MOD._base_dir
+norm_path = _ENGINE_MOD.norm_path
+family_of = _ENGINE_MOD.family_of
+_internal_id = _ENGINE_MOD._internal_id
+copy_from_file = _ENGINE_MOD.copy_from_file
+_hash_like = _ENGINE_MOD._hash_like
+role_bases = _ENGINE_MOD.role_bases
+_passport_better = _ENGINE_MOD._passport_better
 
 
 
