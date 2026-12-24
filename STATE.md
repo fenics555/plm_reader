@@ -10,7 +10,7 @@
 > · **Правила дома записаны:** `Prog\SKILL_prog_steklosfera33_site.md` §18 (регламент моста/сайта), `Creo\API\SKILL_creo_jlink_raster_render.md` §12 (регламент рендеров), `SKILL_creo_jlink_direct.md` §«Конвейер S3D4 без CREOSON» + RAM/зависания/`zero_deltas`, `SKILL_creo_plmreader.md` §«Правило дома: CREOSON нежелателен».
 > · **Ночной аудит моста и помощников (Qwen3.8):** `D:\AI\tmp\night_audit\AUDIT.md` + `findings.json` (24 находки: P1=6, P2=13, P3=5; компиляция Python 15/15, Java 3/3, JS 5/5; BOM нарушен в `plm_web_api.py`; пульт 0.0.0.0:8770 без авторизации).
 > · **Рендеры для владельца:** `D:\AI\tmp\review_20261223\<Раздел>\sheet.png` (8 направлений, старые заводские PNG против нового S3D4-рендера), `README.md` + `index.json`.
-> · **Токен моста ротирован 23.12.2026:** механизм `D:\AI\tools\agent\site_token_rotate.py` (бэкапы `.bak_*`, push сниппета id 9 старым токеном, конфиг, проверка; журнал без секрета `D:\AI\log\security\token_rotate.log`). Живая проверка: старый токен → 403 `token`, новый → принят (405 `method` на GET). Регламент — раз в месяц и после любой внешней передачи файлов (скилл сайта §19). **Хранение токена вынесено с диска D:** `000_АВТОМАТИЗАЦИЯ\secrets\bridge_token.txt` (ACL владелец/Администраторы/SYSTEM), в конфиге `token_file`; пульт читает файл на каждый запрос, скрипт ротации пишет туда же (бэкапы `.bak_*`). Pythonw-журнал пульта — `logs\pult_console.log`.
+> · **Токен моста ротирован 23.12.2026:** механизм `D:\AI\tools\agent\site_token_rotate.py` (бэкапы `.bak_*`, push сниппета id 9 старым токеном, конфиг, проверка; журнал без секрета `D:\AI\tmp\log\security\token_rotate.log`). Живая проверка: старый токен → 403 `token`, новый → принят (405 `method` на GET). Регламент — раз в месяц и после любой внешней передачи файлов (скилл сайта §19). **Хранение токена вынесено с диска D:** `000_АВТОМАТИЗАЦИЯ\secrets\bridge_token.txt` (ACL владелец/Администраторы/SYSTEM), в конфиге `token_file`; пульт читает файл на каждый запрос, скрипт ротации пишет туда же (бэкапы `.bak_*`). Pythonw-журнал пульта — `logs\pult_console.log`.
 > · **Краевое:** `SetCurrentViewTransform`/`RetrieveView` в J-Link не работают (камера только чертёж/`CurrentViewRotate`); окно Creo принудительно скрыто `hide_guard.py`; пульт V5.4 (`/api/download`, `/api/send_job`), `player_snippet_id=10`.
 
 > **Обновлено:** 22.12.2026 19:55Z · dir=DEPLOY_ALL_S3D_AND_CREO_RENDER (слово владельца). **Массовая сборка `.s3d`:** пакетный прогон по плюс-сериям — 245 позиций в очереди, собрано **246/253** (S3D2 с цветами, 184–104 333 граней, 6–16 с на модель; источник — `CATALOG_NUMBER` → `.asm/.prt` на `Z:\PTC\Work`, Creo скрыто `-g:no_graphics -i:rpc_input` со start-in `Z:\PTC\CREO-START\START-STD`). Не собраны 7: `DF-401-044`, `MPL-401-003`, `PPL-401-003` (нет записи в базе), 4 служебных `p-p-df-401-*` (нет папки раздела). Лог: `D:\AI\tmp\test_s3d\batch\log.jsonl` (377 строк), чистка временных VRML — `D:\AI\tmp\test_s3d\cleanup_report.json`.
@@ -66,7 +66,7 @@
 > · в git: pathspec (`STATE.md`) + `git push origin master`; узел `Z:` — `POST /api/plm/system/update` (apply=true).
 >
 > **Обновлено:** 21.12.2026 05:25Z · **V258** — точечное исправление 3 дефектов по скриншотам владельца. ФАКТ: `gl_PointSize=3.5` добавлен в вершинные шейдеры всех 3 вьюеров (`ui/plm/widget3d.js:186`, `Просмотр_3D.html:253`, `WP_СНИППЕТ_3D_ПЛЕЕР.php:266`); цвет pts уже был контрастным `[0.11,0.37,0.65]` (`widget3d.js:357`). Ползунок стал живым: `input` → `exploded = pct > 0` + синхрон `.on` (`widget3d.js:464/470`, `html:325/554`, `php:492/510`), старт с 0% (`html:354`, `php:348`), кнопка «Разнести» = быстрый `0%↔100%` (`widget3d.js:450`, `html:558`, `php:506`); проверка headless Chrome: точки видны, `--dump-dom` даёт `AUTO_ON` при `pct=40` без нажатия кнопки; скриншоты удалены по слову владельца.
-> · на диске: `DF-401-002.s3d` пересобран напрямую через J-Link (`creo_export.bat vrml 23-1017gri.asm`, состояния `base;JPEG;KATALOG`, CREOSON не поднимался): база — VRML после `UnExplode()`, span Z `0.4112 → 0.2033` (счётчик `mesh_codec.decode`: до — `0.2845/0.3157/0.4112`, после — `0.2845/0.3157/0.2033`); states entries JPEG=15, KATALOG=12, inst=20, face_inst=13162; БД `mesh_blobs` не тронута; бэкап `D:\AI\log\urn\kilo\fix3d_2026-12-21\DF-401-002.s3d.pre_rebuild`; приёмка глазами: `0%` — собранная база, `KATALOG 100%` — плавное разнесение.
+> · на диске: `DF-401-002.s3d` пересобран напрямую через J-Link (`creo_export.bat vrml 23-1017gri.asm`, состояния `base;JPEG;KATALOG`, CREOSON не поднимался): база — VRML после `UnExplode()`, span Z `0.4112 → 0.2033` (счётчик `mesh_codec.decode`: до — `0.2845/0.3157/0.4112`, после — `0.2845/0.3157/0.2033`); states entries JPEG=15, KATALOG=12, inst=20, face_inst=13162; БД `mesh_blobs` не тронута; бэкап `D:\AI\tmp\log\urn\kilo\fix3d_2026-12-21\DF-401-002.s3d.pre_rebuild`; приёмка глазами: `0%` — собранная база, `KATALOG 100%` — плавное разнесение.
 > · в git: pathspec (`ui/plm/widget3d.js`, `version.json`) → `21d82ef` + `git push origin master`; `CreoExport.java` (`agent/creo_export`) — `UnExplode()` + `Display()` перед экспортом базы, `Regenerate()` не добавлял (нет подтверждённой семантики `RegenInstructions_Create(Boolean, Boolean, Feature)`) → `7942b47` + push; тесты `test_v195_names.py`, `test_links_channels.py` — 0 расхождений; `node --check` чистый во всех 3 вьюерах; узел Z: — `POST /api/plm/system/update` (apply=true), backup `20261221_081703`.
 >
 > **Обновлено:** 20.12.2026 16:48 · **V258** — закрытие хвостов Этапа 4 (эстафета `3D_1TO1_MULTI_ASM_VERIFICATION`) + фикс кнопки «Точки». Факты: `accuracy_mm` (`mesh_codec.py:33`) — метрический контракт, фикс `span*1000/131070`; S3D4-сборки — всегда `FLAG_F32` (1:1); тесты `test_mesh_codec_v247` 20/20, `test_mesh_builder_v247` 22/22, `test_mesh_api_v247` 8/8, `test_1to1_units_v257` 11/11 — зелёные; 4 проверенные сборки: DF-401-002 (inst 20, KATALOG 8 + JPEG 16), DF-401-011 (inst 14), DF-401-015 (inst 12), DF-401-019 (inst 13, RAZN 4, перевод 69.15 мм).
@@ -254,7 +254,7 @@
 > (доли по факторам); пример: mass 42.6 % + materials 26.7 % при 2/6 факторов (затухание ×0.5).
 > GET `/plm/` → заголовок `V240`.
 > · тесты: `checks.py` — ВЕРДИКТ: все проверки пройдены (отчёт
-> `D:\AI\log\reports\REPORT_checks_run_2026-12-15_132056.md`); `smoke_plm_reader.py` SMOKE OK (8/8);
+> `D:\AI\tmp\log\reports\REPORT_checks_run_2026-12-15_132056.md`); `smoke_plm_reader.py` SMOKE OK (8/8);
 > `test_analog_breakdown_v240.py` / `test_analog_weights_v240.py` / `test_analog_geo_topo_v240.py` /
 > `test_analog_index_v235.py` / `test_geo_similarity_v237.py` / `test_schema_parity.py` (35/35) /
 > `test_ui_home_v236.py` / `test_ui_tabs_v218.py` / `test_v236_bridges_health.py` — зелёные.
@@ -272,7 +272,7 @@
 > · в git: коммит по pathspec на этом шаге; работает: `tests\test_analog_weights_v240.py` ОК,
 > `test_analog_geo_topo_v240.py` ОК, `test_analog_index_v235.py` ОК (parity index=sql: 61.3 % = 61.3 %),
 > `test_geo_similarity_v237.py` ОК, `test_schema_parity.py` ОК (35/35), `smoke_plm_reader.py` SMOKE OK (8/8).
-> Контроль 8 деталей до/после: `D:\AI\log\urn\cline\quality_v240_before.txt` / `quality_v240_after.txt`
+> Контроль 8 деталей до/после: `D:\AI\tmp\log\urn\cline\quality_v240_before.txt` / `quality_v240_after.txt`
 > — без затухания топ-6 давал шум «только материал» (100 %), после — родственные пары по 5–6 факторам.
 > APP_VERSION не поднимана (V239): манифест `version.json` пересобран по факту диска (49 файлов, verify OK);
 > подъём до V240 — по плану на Этапе 4. Индекс не перестраивался: `geo_sig`/`topo_sig` уже заполнены
@@ -968,7 +968,7 @@ CI: .github/workflows/plm_reader.yml подготовлен, но GitHub отк�
 ⚠️ БОЕВАЯ БАЗА чистится ПЕРЕСКАНОМ (связи пишет сканер по файлам).
 
 БЭКАП: D:\AI\Старые правила\engine_backup_04.11.2026_pre_linknorm.py
-ЗАМЕРЫ: D:\AI\log\plm_chain\g_*.py (assembly · twins · norm · normtest)
+ЗАМЕРЫ: D:\AI\tmp\log\plm_chain\g_*.py (assembly · twins · norm · normtest)
 ```
 
 ## ✅ V166 (04.11.2026): ПОЧИНЕН «СКАНЕР НЕ РАБОТАЕТ» — ФАНТОМНЫЙ ЗАМОК
@@ -991,7 +991,7 @@ CI: .github/workflows/plm_reader.yml подготовлен, но GitHub отк�
   bytes.find вместо finditer для якорей (145 vs 100 мс — медленнее); новый алгоритм params
   от тега (потеря lost=1815); предпроверка тега (x0.98); лишние чтения new_to_old (0.42 мс = 2 %).
 
-ЗАМЕРЫ: D:\AI\log\plm_chain\opt_*.py (8 скриптов) + *_out.txt
+ЗАМЕРЫ: D:\AI\tmp\log\plm_chain\opt_*.py (8 скриптов) + *_out.txt
 ```
 
 ## ✅ V165 (04.11.2026): ЗАКРЫТ РАЗРЫВ №2 — ГРАФ РИСУЕТ ЧЕРТЁЖ И МАНУФАКТУРИНГ
@@ -1034,8 +1034,8 @@ CI: .github/workflows/plm_reader.yml подготовлен, но GitHub отк�
  5. role пусто 65 % · volume 74 % (боевая) — скан не заполняет
  6. equations/features/mass_props/props/family = 0 в тестовом скане (экстракторы пусты)
 
-ОТЧЁТ: D:\AI\log\reports\REPORT_plm_graph_history_state_cline_04.11.2026.md
-ТЕСТЫ: D:\AI\log\plm_chain\t_read_write.py · t_live_state.py (+ _out/.log)
+ОТЧЁТ: D:\AI\tmp\log\reports\REPORT_plm_graph_history_state_cline_04.11.2026.md
+ТЕСТЫ: D:\AI\tmp\log\plm_chain\t_read_write.py · t_live_state.py (+ _out/.log)
 ```
 
 ## 🔴🔴 ГЛАВНОЕ (04.11.2026): ЗАМЕРЫ СКОРОСТИ И ОБЪЁМА
@@ -1123,7 +1123,7 @@ CI: .github/workflows/plm_reader.yml подготовлен, но GitHub отк�
    УРОК: перед записью в скилл — Select-String по ВСЕМУ repo\Creo.
 
 6. ОСТАЛОСЬ: links.kind · 56 мест построения связей (догма §85) · «само на себя» §97.3 ·
-   ПЕРЕСКАН ВЛАДЕЛЬЦЕМ (шару Z: агент НЕ трогает) · отчёты в D:\AI\log\plm_chain\.
+   ПЕРЕСКАН ВЛАДЕЛЬЦЕМ (шару Z: агент НЕ трогает) · отчёты в D:\AI\tmp\log\plm_chain\.
 ```
 
 ## 🔴🔴 ГЛАВНОЕ ЭТОЙ НОГИ (V141)
@@ -1910,7 +1910,7 @@ variant-рёбер с узлом-целью: 0 → 15 422 / 15 422 (100%)
 
 ```
 ГЛАВНОЕ: скан писал «НЕ ПРОЧИТАНО 18847 ФАЙЛОВ — см. лог», а лог (166 МБ, 888 261 строка)
-   лежал в D:\AI\log\plm_reader\engine.log и открывать его было НЕЧЕМ.
+   лежал в D:\AI\tmp\log\plm_reader\engine.log и открывать его было НЕЧЕМ.
    ПРИЧИНА 18847: `NameError: name '_cfg' is not defined` — 510 663 раза!
    Правки V154/V156 завели `_cfg` в `scan_to_base`, а использовали в `do_scan` —
    РАЗНЫЕ функции. ЭТО 2-е ПОВТОРЕНИЕ ГРАБЛИ `_media_dir` (фаза 28.10.2026, тот же скан!).

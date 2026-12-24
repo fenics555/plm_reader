@@ -18,7 +18,7 @@ DATA_DIR = os.path.join(_HERE, "db")
 CACHE_FILE = os.path.join(DATA_DIR, "scan_cache.json")
 DB_FILE = os.path.join(DATA_DIR, "plm_reader.db")
 LOG_DIR = os.environ.get("PLM_LOG") or (
-    r"D:\AI\log\plm_reader" if os.path.isdir(r"D:\AI\log") else os.path.join(_HERE, "log"))
+    r"D:\AI\tmp\log\plm_reader" if os.path.isdir(r"D:\AI\tmp\log") else os.path.join(_HERE, "log"))
 
 
 def log_dir():
@@ -582,7 +582,7 @@ def eng_file_search_cols():
                 "rev LIKE ?", "role LIKE ?", "model LIKE ?", "author LIKE ?", "creo LIKE ?",
                 "folder LIKE ?", "revdate LIKE ?"]
 def log_line(text, level="INFO"):
-    """Одна строка в общий лог инструмента: D:\\AI\\log\\plm_reader\\plm_reader.log.
+    """Одна строка в общий лог инструмента: D:\\AI\\tmp\\log\\plm_reader\\plm_reader.log.
 
     V242 (Этап 5): текстовая строка писалась БЕЗ уровня, поэтому читалка журнала
     (`plm_logger.read`) не могла её классифицировать. Уровень передаётся вызывающей

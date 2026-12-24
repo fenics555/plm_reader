@@ -19,7 +19,7 @@ DB_FILE = os.path.join(DB_DIR, "plm_reader.db")
 SETTINGS_FILE = os.environ.get("PLM_SETTINGS") or os.path.join(HOME, "settings", "settings.json")
 UI_HOME = os.environ.get("PLM_UI_HOME") or os.path.join(HOME, "ui", "plm")
 LOG_DIR = os.environ.get("PLM_LOG") or (
-    r"D:\AI\log\plm_reader" if os.path.isdir(r"D:\AI\log") else os.path.join(HOME, "log"))
+    r"D:\AI\tmp\log\plm_reader" if os.path.isdir(r"D:\AI\tmp\log") else os.path.join(HOME, "log"))
 
 
 def ui_dir():

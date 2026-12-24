@@ -1247,7 +1247,7 @@ FamilyInf → Sld_FamilyInfo
 - [ ] **5.1.** `KTS-Exporter` (техническая спецификация) в XML/JSON.
 - [ ] **5.2.** `ECO-Generator` + `PROD_ECO_MANIFEST` (шаблон — №14 стр. 43+).
 - [ ] **5.3.** Отчёты инструмента — в `log\reports\` (образец: `REPORT_spec001_step0_2026-10-07.md`);
-      отчёт агента — по §6.1 закона в `D:\AI\log\reports\`.
+      отчёт агента — по §6.1 закона в `D:\AI\tmp\log\reports\`.
 
 ### ЭТАП 6. Дом: скиллы и индексы (обязательный, не откладывать)
 - [ ] **6.1.** Новое знание (эндианизм, строгий разбор, `id_map_info_ptr`, правило кодировок §4.2) —
@@ -1343,7 +1343,7 @@ FamilyInf → Sld_FamilyInfo
 3. Скиллы дома: §0.3 (особенно `SKILL_creo_read_asm_bom.md` — он **на проверку**, не на веру).
 4. Код-эталон: `engine.py` (`PARSER_TAG`, `plm_children`, `scan_item`), `plm_reader.py` (`APP_VERSION`).
 5. Приёмка: `_smoke_v87.py`.
-6. Отчёт о работе — `D:\AI\log\reports\REPORT_PLM_<исполнитель>_<дата>.md` (§6.1 закона).
+6. Отчёт о работе — `D:\AI\tmp\log\reports\REPORT_PLM_<исполнитель>_<дата>.md` (§6.1 закона).
 
 ---
 

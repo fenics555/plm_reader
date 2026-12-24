@@ -5,7 +5,7 @@ r"""plm_logger.py — V242: сквозной структурированный 
 по подслоям: db, scanner, worker, bridge_api, bridge_cli, bridge_http, ui, scheduler.
 Поля строки: ts, layer, level, op, ms, ok, detail (+ program, sublayer, err_kind, run_id, pid, host).
 
-Хранение: `D:\AI\log\plm_reader\layers\<sublayer>.jsonl` (по файлу на подслой),
+Хранение: `D:\AI\tmp\log\plm_reader\layers\<sublayer>.jsonl` (по файлу на подслой),
 ротация — ежедневная (перенос строки в `<sublayer>.jsonl.<YYYY-MM-DD>`),
 глубина — `log_retention_days` (по умолчанию 7, `settings/settings.json`), автоматическая
 очистка записей старше порога при записи и при вызове `cleanup()`.

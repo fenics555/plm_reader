@@ -328,9 +328,9 @@ def h_db_export(cmd, api):
 
 # ---------- D: логи/окно ----------
 def _log_dir():
-    """Папка логов: дома — общий D:\\AI\\log\\plm_reader, на чужой машине — рядом (как engine.py).
+    """Папка логов: дома — общий D:\\AI\\tmp\\log\\plm_reader, на чужой машине — рядом (как engine.py).
 
-    Приём переносимости дома: если D:\\AI\\log нет — пишем в <папка программы>\\log.
+    Приём переносимости дома: если D:\\AI\\tmp\\log нет — пишем в <папка программы>\\log.
     """
     home = os.path.join('D:', os.sep, 'AI', 'log', 'plm_reader')
     if os.path.isdir(os.path.join('D:', os.sep, 'AI', 'log')):

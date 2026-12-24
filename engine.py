@@ -35,9 +35,9 @@ import plm_home as _H             # V242: единый хозяин путей �
 import plm_logger as _LOG         # V242: сквозной журнал по подслоям
 BASE_DIR = os.environ.get("PLM_DATA_DIR") or _H.DB_DIR   # рабочая папка базы (можно увести на другой диск)
 DB = os.environ.get("PLM_DB") or os.path.join(BASE_DIR, "plm_reader.db")   # данные — в подпапке db\ (её не делим)
-# Логи: дома — в общий D:\AI\log, на чужой машине — рядом с инструментом (переносимость)
+# Логи: дома — в общий D:\AI\tmp\log, на чужой машине — рядом с инструментом (переносимость)
 LOG = os.environ.get("PLM_LOG") or (
-    os.path.join(_H.LOG_DIR, "engine.log") if os.path.isdir(r"D:\AI\log") else os.path.join(HERE, "log", "engine.log"))
+    os.path.join(_H.LOG_DIR, "engine.log") if os.path.isdir(r"D:\AI\tmp\log") else os.path.join(HERE, "log", "engine.log"))
 
 # Мягкий необязательный мост в home_log: на чужой машине модуля нет — работаем локально.
 try:

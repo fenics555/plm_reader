@@ -12,13 +12,13 @@ CREOSON (127.0.0.1:8080, env CREOSON_PORT): `view:list_exploded` + `view:activat
     фейков не пишем: entries только когда tf реально получен.
   - `file:get_transform` СУЩЕСТВУЕТ, но возвращает трансформ АКТИВНОЙ модели (identity
     origin/axes) и игнорирует instance/component (факт 18.12.2026, probe
-    D:\AI\log\urn\kilo\3d_battle\probe_get_transform.py) → pfc-путь не даёт трансформов
+    D:\AI\tmp\log\urn\kilo\3d_battle\probe_get_transform.py) → pfc-путь не даёт трансформов
     инстансов и дельт explode (DELTA по JPEG/KATALOG — [0,0,0]); VRML остаётся основным
     путём и тоже не отражает display-состояние (sum_transl=0) → по активированным
     состояниям честно: НЕТ ДАННЫХ.
 
 Трансформ инстанса — из VRML `Transform` перед `Inline` (`Member_Info` `drag_trf`
-пустой — D:\AI\log\urn\kilo\3d_battle\explode_live_measure.txt). VRML — из того же
+пустой — D:\AI\tmp\log\urn\kilo\3d_battle\explode_live_measure.txt). VRML — из того же
 живого Creo через `creo_export.bat vrml` (активация состояния остаётся в сессии).
 Временные .wrl — ТОЛЬКО D:\AI\tmp и немедленное удаление после извлечения.
 БД не трогается: .s3d пишется файлом на диске; запись в `mesh_blobs` только по явному
@@ -289,7 +289,7 @@ def collect(path, out_dir=None):
             continue
         inst2 = dict(vrml_instances(texts2[m2]))
         wipe_wrl(out_dir)
-        # Свежий факт 18.12.2026 (D:\AI\log\urn\kilo\3d_battle\explode_live_measure.txt):
+        # Свежий факт 18.12.2026 (D:\AI\tmp\log\urn\kilo\3d_battle\explode_live_measure.txt):
         # base==exp — children byte-identical, main VRML отличается только строкой имени
         # состояния; display-состояние CREOSON не активируется → tf не получен.
         # entries ТОЛЬКО при реально nonzero-дельте; иначе — имя + пустые entries (НЕТ ДАННЫХ).
