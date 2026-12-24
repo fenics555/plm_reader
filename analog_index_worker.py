@@ -88,8 +88,8 @@ def _save_state(db_path, data):
     try:
         with open(_state_path(db_path), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-    except OSError:
-        pass
+    except OSError as ex:
+        _home("PLM", "ERROR", "state_save_failed", str(ex), path=_state_path(db_path))
 
 
 def _home(layer, level, event, msg="", **fields):
@@ -128,8 +128,8 @@ def _connect(db_path):
     for sql in DDL:
         try:
             cur.execute(sql)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as ex:
+            _home("PLM", "ERROR", "schema_init_failed", str(ex), sql=sql)
     con.commit()
     return con
 

@@ -740,8 +740,8 @@ def log(msg, op=None, ms=0):
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
             f.write("%s  %s\n" % (datetime.datetime.now().strftime("%d.%m.%Y %H:%M:%S"), msg))
-    except Exception:
-        pass
+    except Exception as ex:
+        print("engine.log: запись журнала не удалась: %s" % ex, file=sys.stderr)
 
 
 def stem(name):
@@ -1303,8 +1303,8 @@ def connect(ro=False, db=None):
     if ro:                                   # просмотр: без миграции/схемы и без записи вовсе
         try:
             con.execute("PRAGMA query_only=ON")
-        except Exception:
-            pass
+        except Exception as ex:
+            log("ошибка PRAGMA query_only: %s" % ex)
         return con
     # 🔴🔴 V156 (владелец: «залипание небольшое на одном и том же месте»): PRAGMA ПО УМОЛЧАНИЮ
     # были `journal_mode=delete` + `synchronous=FULL` + кэш 2 МБ — на СЕТЕВОЙ базе (`Z:`) каждый
@@ -1319,8 +1319,8 @@ def connect(ro=False, db=None):
         con.execute("PRAGMA cache_size=-65536")     # 64 МБ
         con.execute("PRAGMA temp_store=MEMORY")
         con.execute("PRAGMA busy_timeout=5000")     # V225: единый источник (вместо ручных пауз)
-    except Exception:
-        pass                                     # не критично: PRAGMA — только ускорение
+    except Exception as ex:
+        log("ошибка PRAGMA (ускорение): %s" % ex)  # не критично: PRAGMA — только ускорение
     # миграция 25.09.2026: старый ключ (model) → ключ по ПУТИ; старые snapshots/links пересоздаём
     try:
         cols = [r[1] for r in con.execute("PRAGMA table_info(snapshots)")]
@@ -1335,8 +1335,8 @@ def connect(ro=False, db=None):
         if cols and "created" not in cols:                # 28.09: дата создания файла (ОС)
             con.execute("ALTER TABLE snapshots ADD COLUMN created REAL")
             con.commit()
-    except Exception:
-        pass
+    except Exception as ex:
+        log("ошибка миграции snapshots: %s" % ex)
     con.executescript(SCHEMA)
     con.commit()
     # 🔴 V225: ensure_indexes — при инициализации схемы, не на каждом горячем connect()
@@ -1468,8 +1468,8 @@ def model_params(path_or_model, limit=2000):
                             continue
                         seen.add(kk)
                         out.append((kk, "число" if isinstance(v, (int, float)) else "строка", v))
-        except Exception:              # noqa: BLE001
-            pass
+        except Exception as ex:        # noqa: BLE001
+            log("ошибка stored-значений params: %s" % ex)
         # 2) params: полный набор от нового скана (по пути, затем по имени)
         for col, val in (("path", path_or_model), ("model", mdl)):
             if len(out) >= int(limit):
@@ -1482,8 +1482,8 @@ def model_params(path_or_model, limit=2000):
                         continue
                     seen.add(r[0])
                     out.append((r[0], r[1], r[2]))
-            except Exception:          # noqa: BLE001 — таблицы params может не быть
-                pass
+            except Exception as ex:    # noqa: BLE001 — таблицы params может не быть
+                log("ошибка чтения params (%s): %s" % (col, ex))
         return out[:int(limit)]
     finally:
         try:
@@ -1612,7 +1612,8 @@ def model_health(model):
         if not r:
             return {}
         return {"regen": r[0], "reg_status": r[1], "inactive": r[2], "geom_rev": r[3]}
-    except Exception:                  # noqa: BLE001
+    except Exception as ex:            # noqa: BLE001
+        log("ошибка чтения health (%s): %s" % (model, ex))
         return {}
     finally:
         try:
@@ -1652,7 +1653,8 @@ def health_summary():
         bad = con.execute("SELECT COUNT(*) FROM health WHERE regen != '' AND regen != 'ok'").fetchone()[0]
         inact = con.execute("SELECT COUNT(*) FROM health WHERE inactive > 0").fetchone()[0]
         return {"total": total, "ok": ok, "bad": bad, "inactive": inact}
-    except Exception:                  # noqa: BLE001
+    except Exception as ex:            # noqa: BLE001
+        log("ошибка сводки health: %s" % ex)
         return {}
     finally:
         try:
@@ -1772,8 +1774,8 @@ def lock_heartbeat():
     try:
         with open(LOCK_FILE, "w", encoding="utf-8") as f:
             json.dump(_lock_owner(), f)
-    except Exception:
-        pass
+    except Exception as ex:
+        log("ошибка heartbeat блокировки: %s" % ex)
 
 
 def lock_release():
@@ -2061,8 +2063,8 @@ def scan_to_base(roots, max_mb=None, limit=None, depth=None, progress_cb=None, s
                 c0.commit()
             finally:
                 c0.close()
-        except Exception:
-            pass
+        except Exception as ex:
+            log("ошибка записи param_sig в черновик: %s" % ex)
         res = do_scan(roots, max_mb, limit, depth, progress_cb, stop_cb, eff_full, db=draft,
                       walk_cb=walk_cb,
                       param_cfg=param_cfg, exclude=exclude, recurse=recurse, latest_only=latest_only,
@@ -2478,8 +2480,8 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                 if old[11] is None or float(old[11] or 0) <= 0:   # дозаполнить «Создан» (без чтения файла)
                     try:
                         con.execute("UPDATE snapshots SET created=? WHERE path=?", (ctime, path))
-                    except Exception:
-                        pass
+                    except Exception as ex:
+                        log("ошибка дозаполнения created (%s): %s" % (path, ex))
                 if progress_cb and n % 25 == 0:
                     progress_cb(n, total, new + mod, skipped)   # V160: реальные числа
                 continue
@@ -2520,8 +2522,8 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                         _nk = os.path.normcase(path)
                         _sha_store["sha:" + _nk] = _h
                         con.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", ("sha:" + _nk, _h))
-                    except Exception:
-                        pass
+                    except Exception as ex:
+                        log("ошибка записи sha в meta (%s): %s" % (path, ex))
             except Exception as e:
                 n_err += 1
                 log("ERROR %s: %s" % (path, e))
@@ -2601,8 +2603,8 @@ def do_scan(roots, max_mb, limit, depth=None, progress_cb=None, stop_cb=None, fu
                 con.execute("INSERT OR REPLACE INTO meta VALUES ('roots', ?)", (json.dumps(roots),))
                 con.execute("INSERT OR REPLACE INTO meta VALUES ('exclude', ?)",
                             (json.dumps(exclude or []),))
-            except Exception:
-                pass
+            except Exception as ex:
+                log("ошибка remember roots/exclude: %s" % ex)
         con.commit()
     finally:
         con.close()
@@ -3541,8 +3543,8 @@ def service_stems():
                             break
         finally:
             con.close()
-    except Exception:
-        pass
+    except Exception as ex:
+        log("ошибка служебных стволов config.pro: %s" % ex)
     if cp_dirs or cp_tpl_files:
         log("config.pro: служебных папок %d, файлов шаблонов %d, библиотек %d"
             % (len(cp_dirs), len(cp_tpl_files), len(cp_libs)))
@@ -3966,15 +3968,15 @@ def cleanup_archive_tables(do=False):
                     try:
                         out["rows"] += con.execute("SELECT COUNT(*) FROM %s" % t).fetchone()[0]
                         out["tables"].append(t)
-                    except Exception:
-                        pass
+                    except Exception as ex:
+                        log("ошибка подсчёта архивной таблицы %s: %s" % (t, ex))
             if do and out["tables"]:
                 for t in out["tables"]:
                     try:
                         con.execute("DROP TABLE IF EXISTS %s" % t)
                         out["dropped"].append(t)
-                    except Exception:
-                        pass
+                    except Exception as ex:
+                        log("ошибка удаления архивной таблицы %s: %s" % (t, ex))
                 con.commit()
                 try:
                     con.execute("VACUUM")

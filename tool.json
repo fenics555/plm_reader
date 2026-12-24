@@ -1,7 +1,7 @@
 {
   "id": "plm_reader",
   "title": "PLM Reader — данные изделий ИЗ ФАЙЛОВ (без Creo)",
-  "version": "V272",
+  "version": "V273",
   "kind": "act",
   "group": "human",
   "needs_creo": false,

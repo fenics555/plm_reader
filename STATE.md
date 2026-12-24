@@ -1,5 +1,9 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 24.12.2026 23:16 · **V273** — plm-1 prod-CRITICAL: логирование вместо тихих `except` (`analog_index_worker.py:92,132`; `engine.py` ×13; `features_backfill_worker.py:72`; сканер `debug/scanner_plm.py:221` — в рабочем файле, вне git/поставки).
+> · Причина: `except: pass` терял без следа ошибки сохранения состояния, инициализации схемы, PRAGMA, журнала, записей `meta`/`created`.
+> · Тесты: `test_analog_geo_topo_v240`/`test_workers_d1`/`test_v195_names` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0; F821=0; `Z:` не тронута.
+
 > **Обновлено:** 24.12.2026 22:40 · **V272** — `test_settings_ui_v249` больше не хардкодит версию: читает `version.json`; `ui\plm\index.html` согласован с версией (титул/бренд/кэш `?v=V272`). Устаревший тест снят с `gates_baseline.json` (долг закрыт).
 
 > **Обновлено:** 24.12.2026 21:30 · **V271** — гейт импорта: `smoke_plm_reader.py` пункт 9 «Импорт всех .py из манифеста» (`importlib` в песочнице `PLM_SANDBOX=1` + временный `PLM_SETTINGS`, без GUI) — ловит мёртвые статические алиасы класса V269; pre-push (`plm_reader/.git/hooks/pre-push`) выставляет `PLM_SANDBOX=1` перед smoke с явной строкой лога.

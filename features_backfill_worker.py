@@ -70,8 +70,8 @@ def _load_state(db_path):
 def _save_state(db_path, st):
     try:
         json.dump(st, open(_state_path(db_path), "w", encoding="utf-8"), ensure_ascii=False)
-    except Exception:                                # noqa: BLE001
-        pass
+    except Exception as ex:                            # noqa: BLE001
+        print("features_backfill: сохранение состояния не удалось: %s" % ex, file=sys.stderr)
 
 
 def status(db_path=None):
