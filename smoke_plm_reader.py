@@ -61,8 +61,8 @@ def check_db():
     finally:
         try:
             con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        except Exception:
-            pass
+        except Exception as exc:                    # noqa: BLE001
+            print("WARN %s | wal_checkpoint(TRUNCATE): %s: %s" % (check_db.label, type(exc).__name__, exc))
         con.close()
 
 
@@ -213,8 +213,8 @@ def check_migrate_versions():
     con.execute("DROP TABLE IF EXISTS media")
     try:
         con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    except Exception:
-        pass
+    except Exception as exc:                        # noqa: BLE001
+        print("WARN %s | wal_checkpoint(TRUNCATE): %s: %s" % (check_migrate_versions.label, type(exc).__name__, exc))
     con.close()
     plm_database.set_schema_version(3, db)
 

@@ -1,5 +1,8 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 05:00 · **V279** — plm-6 (последний plm-батч Волны 1): `smoke_plm_reader.py:64,216` — бывшие тихие `except Exception` (housekeeping-checkpoint'ы вне вердиктов смоука) → WARN в отчёт смоука, поведение/exit code не изменены.
+> · Тесты: `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); ruff дельта −4 плановые (S110/BLE001), F821=0; py_compile 0; EOL 4/4, BOM сохранён; манифест V279. Волна 1 plm закрыта (plm-1…plm-6).
+
 > **Обновлено:** 25.12.2026 04:20 · **V278** — plm-5 prod-CRITICAL: логирование вместо тихих `except` (`plm_scanner.py:208,1830,1869,2200,2213,2317,2377` — агрегаты `gone_del_tables_*` локальны вызову, сводка один раз на `return`; `plm_scheduler.py:89,92` — lock; `plm_toolwin.py:1593,2103,2708,5415`; `plm_web_api.py:618,661,668,689,697,705,1676` — `_nbr_models(..., agg)` + агрегат в `_shared_nbrs`, одна запись на вызов).
 > · Причина: сбои дампа сканера, реген-здоровья, таблиц `has_path`/маркеров, удаления «ушедших», локов планировщика, отчётов/томов toolwin, FTS-перестройки и выборок витрины терялись без следа.
 > · Тесты: `regen_badge_v248`/`ram_scanner_layers_v265`/`mesh_api_v247`/`scheduler_v259`/`sched_syspath_v264`/`audit_fixes_v220` RC0 (`PLM_SANDBOX=1`, `PLM_SETTINGS` в `D:\AI\tmp`, без `Z:`/GUI); `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V278. Остаток: тест-гэп на агрегат (MINOR, принят).
