@@ -124,13 +124,28 @@ def _is_writable(path):
 
 # ---------- A: жизнь/состояние ----------
 def h_status(cmd, api):
+    # D-1 (25.12.2026): IETF Health §4 — status pass|warn|fail + checks (ключ -> массив
+    # объектов). Плоские поля сохранены: старые читатели не ломаются.
     ps = api._ps
     settings = ps.load_settings_file()
     db = settings.get('db_dir') or ''
-    return {'ok': True, 'name': 'plm_reader', 'version': _version(),
+    st_s = 'pass' if os.path.isfile(ps.SETTINGS_FILE) else 'warn'
+    st_d = 'warn' if not db else ('pass' if os.path.isdir(db) else 'fail')
+    checks = {
+        'settings:count': [{'componentType': 'system', 'observedValue': len(settings),
+                            'observedUnit': 'entries', 'status': st_s}],
+        'db:presence': [{'componentType': 'datastore', 'status': st_d}],
+    }
+    if st_s != 'pass':
+        checks['settings:count'][0]['output'] = 'settings file not found'
+    if st_d != 'pass':
+        checks['db:presence'][0]['output'] = 'db_dir not set' if st_d == 'warn' else db
+    states = [c['status'] for arr in checks.values() for c in arr]
+    overall = 'fail' if 'fail' in states else ('warn' if 'warn' in states else 'pass')
+    return {'ok': True, 'status': overall, 'name': 'plm_reader', 'version': _version(),
             'settings_file': ps.SETTINGS_FILE,
             'settings_count': len(settings),
-            'db_dir': db, 'folders': settings.get('folders', [])}
+            'db_dir': db, 'folders': settings.get('folders', []), 'checks': checks}
 
 
 # ---------- B: настройки ----------
