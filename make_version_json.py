@@ -63,7 +63,7 @@ CODE_FILES = [
     "analog_index_worker.py",
     # инвариант полноты: все неархивные .py корня обязаны быть в CODE_FILES
     "geo_similarity_worker.py", "features_backfill_worker.py",
-    "explode_collect.py", "run_all_tests.py",
+    "explode_collect.py",
     # V221: API-СЛОЙ — управление PLM без вспомогательных скриптов (каркас + адаптер).
     # ИИ кладёт JSON в api\in, PLM исполняет своим методом, ответ — в api\out.
     "plm_api.py",
@@ -229,7 +229,11 @@ def code_completeness_issues(here=None):
         return []
     for fn in names:
         p = os.path.join(root, fn)
-        if os.path.isfile(p) and fn.lower().endswith(".py") and fn not in code:
+        if not (os.path.isfile(p) and fn.lower().endswith(".py")):
+            continue
+        if fn == "run_all_tests.py" or fn.startswith("test_"):
+            continue                                    # тест-раннеры не входят в поставку
+        if fn not in code:
             bad.append(fn)
     return bad
 
