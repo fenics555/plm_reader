@@ -1,5 +1,8 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 10:05 · **V280** — Волна 2 (гигиена): `.pytest_cache/` в `.gitignore` (устранён шум `Permission denied` в `git status`); `USE`-логика не тронута. Манифест пересобран (`.gitignore` входит в хэши).
+> · Тесты: `run_all_gates --fast --program plm_reader` EXIT 0; манифест V280 `--verify` — 61 файл.
+
 > **Обновлено:** 25.12.2026 05:00 · **V279** — plm-6 (последний plm-батч Волны 1): `smoke_plm_reader.py:64,216` — бывшие тихие `except Exception` (housekeeping-checkpoint'ы вне вердиктов смоука) → WARN в отчёт смоука, поведение/exit code не изменены.
 > · Тесты: `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); ruff дельта −4 плановые (S110/BLE001), F821=0; py_compile 0; EOL 4/4, BOM сохранён; манифест V279. Волна 1 plm закрыта (plm-1…plm-6).
 

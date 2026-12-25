@@ -45,3 +45,5 @@ _trash/
 last_run_log.txt
 logs/
 data/
+# V279 (25.12.2026): кэш pytest не в git (шум «Permission denied» в git status)
+.pytest_cache/

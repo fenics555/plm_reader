@@ -1,6 +1,6 @@
 {
- "version": "V279",
- "version_num": 279,
+ "version": "V280",
+ "version_num": 280,
  "date": "25.12.2026",
  "notes": "",
  "schema_version": 12,
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "e3a4a88c44d3b3a6bdfea42ff7c2067db8eb2e261e8306714517ba9b3966dd68",
-  "plm_reader.py": "faa64edeb1609d47153dbed96d3a9c8e86d853b2ef7ebfc9c919b9c2d21300c6",
+  "plm_reader.py": "5c8043fb3ba31ceee2ab3a15fe4ebc8d97ce684292403f226baf8ae56c7fcda0",
   "plm_toolwin.py": "79c56ecb44990fb1b453eca752e4f8cd7653ee195967c770b3d74173396dabe4",
   "plm_history.py": "4d5841aa1c5101230f96c6927833e5697cab2621563451f8bd280565324eb8af",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -32,13 +32,13 @@
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",
   "plm_reader_gui.bat": "8aeaa18f374f015dc12332cf993b73b69130c38fc1cb2b4559787e00ac8ec587",
   "make_version_json.py": "62d606e4bc2feeb3a34eb6d3de345b77711c3d0274a937fd220f3b0d2ae2b12a",
-  ".gitignore": "0eadd31776a19be0dd46ca52330357433a995325a22513c090283d89233ebdba",
+  ".gitignore": "a83e1042796e3d9be09a20acfa36ad213f017c925739e78bfa64578519ec13a2",
   "AGENTS.md": "c9fc23869ee7d5ebe809b710e91d9dda0684d041b931d28b5dec3640ea936bbe",
   "plm_graph.py": "d8e22e877b85601e8c7b76017a76fea9712b499d38ce5af695592e1fb8c9d3c5",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "6f0060ced39029c86be97e08c8a1c2730b67853a426b7a404a27f92cbc131739",
   "plm_web_api.py": "e6312d159689c794c75b660315fd4ddd62fb36f31ca49f90548ce82391dd2b82",
-  "tool.json": "eb006f24bd9c127d26eccbee5b27d262600363e9b771efa6822268fb46b84034",
+  "tool.json": "1a590ce9205d70d619504d971311bbb74aefaac0ecda380600229fa293318655",
   "smoke_plm_reader.py": "09f1ba54830841193d8838fee2d1f10454f94d7d768de90a81aceb2569a2e508",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
@@ -71,7 +71,7 @@
   "plm_bridges.py": "778cf790dcf4083a5a66d58da465a2eb8be5d51cb935da4afc52f19436479a67",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "9bfb5cd39f95353b3c1a8d6da81724cd8295ae48f370fc8505ef0026720c5ca7",
+  "STATE.md": "9f3cb2bc126c7fd2eb63e99d726422256c21e7ea2be75097e697a61f76135dc4",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
