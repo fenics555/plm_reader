@@ -615,8 +615,8 @@ def _rebuild_fts():
             con.commit()
         finally:
             con.close()
-    except Exception:
-        pass
+    except Exception as exc:
+        _home("PLM", "ERROR", "fts_rebuild", msg=str(exc))
 
 
 def occurrences(model):
@@ -658,15 +658,15 @@ def variants(model):
                 "SELECT generic, instance, params, source, 'family' AS via FROM family "
                 "WHERE generic=? OR instance=? LIMIT 500",
                 (ck, ck)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            _home("PLM", "WARN", "variants_family", msg=str(exc))
         try:
             rows += [dict(r) for r in con.execute(
                 "SELECT parent AS generic, child AS instance, '' AS params, source, 'links' AS via "
                 "FROM links WHERE source='family' AND (parent=? OR child=?) "
                 "LIMIT 500", (ck, ck)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            _home("PLM", "WARN", "variants_links", msg=str(exc))
         for r in rows:
             r["params"] = r.get("params") or "—"
         return {"ok": True, "model": model, "items": rows, "total": len(rows)}
@@ -686,24 +686,24 @@ def revisions(model):
                      for r in con.execute(
                          "SELECT item, rev, kind, who, ts FROM changes WHERE item=? "
                          "ORDER BY ts DESC LIMIT 300", (ck,)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            _home("PLM", "WARN", "revisions_changes", msg=str(exc))
         try:
             rows += [{"kind": "history", "date": r[1] or "", "who": (r[2] or "") + " / " + (r[3] or ""),
                       "rev": r[4] or "", "detail": r[5] or ""}
                      for r in con.execute(
                          "SELECT model, ts, user, computer, rev, action FROM history "
                          "WHERE model=? ORDER BY ts DESC LIMIT 300", (ck,)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            _home("PLM", "WARN", "revisions_history", msg=str(exc))
         try:
             rows += [{"kind": "arch", "date": r[1] or "", "who": "архив", "rev": "",
                       "detail": (r[2] or "") + ": " + (r[3] or "") + " → " + (r[4] or "")}
                      for r in con.execute(
                          "SELECT model, arch_date, dim, old_val, new_val FROM arch_dim_ch "
                          "WHERE model=? ORDER BY arch_date DESC LIMIT 300", (ck,)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            _home("PLM", "WARN", "revisions_arch", msg=str(exc))
         rows.sort(key=lambda x: x.get("date") or "", reverse=True)
         return {"ok": True, "model": model, "items": rows[:500], "total": len(rows)}
     finally:
@@ -1661,7 +1661,7 @@ def _score_parts(b, o):
     return d["pct"], d["reason"]
 
 
-def _nbr_models(con, model):
+def _nbr_models(con, model, agg=None):
     """Модели, соединённые с моделью рёбрами `graph_edges` (или `links`), без мусорных имён-узлов."""
     AI = _agent_mod("analog_index_worker")
     out = set()
@@ -1673,18 +1673,26 @@ def _nbr_models(con, model):
                 for x in (r[0], r[1]):
                     if x and x != model and not AI._garbage(x):
                         out.add(x)
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:
+            if agg is not None:   # plm-5r2: latch — счётчик + первая ошибка, запись после цикла
+                agg[0] += 1
+                if not agg[1]:
+                    agg[1] = str(exc)
+            else:
+                _home("PLM", "WARN", "nbr_models", msg=str(exc), sql=sql)
     return out
 
 
 def _shared_nbrs(con, canon, cap=60):
     """Кандидаты V240 (Этап 2): модели, разделяющие не-мусорного соседа с canon (родственные узлы)."""
     out = set()
-    for n in sorted(_nbr_models(con, canon))[:cap]:
-        for x in _nbr_models(con, n):
+    agg = [0, ""]   # plm-5r2: агрегат вместо ~61–122 одинаковых WARN на запрос
+    for n in sorted(_nbr_models(con, canon, agg))[:cap]:
+        for x in _nbr_models(con, n, agg):
             if x != canon:
                 out.add(x)
+    if agg[0]:
+        _home("PLM", "WARN", "nbr_models", msg="%d | first: %s" % (agg[0], agg[1]))
     return out
 
 

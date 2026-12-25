@@ -86,10 +86,12 @@ def _claim():
                 os.write(fd, str(os.getpid()).encode())
                 os.close(fd)
                 return lock
-        except OSError:
+        except OSError as exc:                    # plm-5: тихий пропуск → журнал
+            _LOG.emit("scheduler", "WARN", "lock_stale", 0, False, str(exc))
             return None
         return None
-    except OSError:
+    except OSError as exc:                        # plm-5: тихий пропуск → журнал
+        _LOG.emit("scheduler", "ERROR", "lock_create", 0, False, str(exc))
         return None
 
 

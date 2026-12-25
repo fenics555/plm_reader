@@ -139,6 +139,7 @@ _ANCHOR_RX = re.compile(b"|".join(re.escape(a) for a in ANCHORS))
 # 0. НАСТРОЙКИ СКАНЕРА (из settings/settings.json — НЕ хардкод!)
 # ═════════════════════════════════════════════════════════════════════════════
 _SETTINGS_CACHE = None
+_QUIET_AGG = {}          # plm-5: анти-спам — счётчик + первая ошибка в тихих except (без блокировок)
 
 
 def settings():
@@ -205,8 +206,14 @@ def read_file(path, max_mb=64, dump_dir=None, dump_limit=None):
                 safe = _base + "__" + _h
                 with open(os.path.join(dump_dir, safe + ".bin"), "wb") as f:
                     f.write(raw)
-        except (OSError, ValueError, TypeError):
-            pass
+        except (OSError, ValueError, TypeError) as exc:              # plm-5: тихий пропуск → журнал
+            agg = _QUIET_AGG.setdefault("dump_write", [0, ""])
+            agg[0] += 1
+            if agg[0] == 1:
+                agg[1] = "%s: %s" % (path, exc)
+                _LOG.emit("scanner", "WARN", "dump_write", 0, False, agg[1])
+            elif agg[0] % 50 == 0:
+                _LOG.emit("scanner", "WARN", "dump_write", 0, False, "%d: %s" % (agg[0], agg[1]))
     return raw
 
 
@@ -1827,8 +1834,8 @@ def ensure_regen_status(path, model, con=None, db=None):
             if r:
                 state = str(r[0] or "")
                 raw_status = str(r[1] or "")
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:                  # plm-5: тихий пропуск → журнал
+            _LOG.emit("scanner", "WARN", "ensure_regen_health_read", 0, False, str(exc))
     if state:
         return state
     if raw_status.isdigit():                      # строка есть, канона нет → выводим из байта
@@ -1866,8 +1873,8 @@ def ensure_regen_status(path, model, con=None, db=None):
                     wc.commit()
                 finally:
                     wc.close()
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:                  # plm-5: тихий пропуск → журнал
+            _LOG.emit("scanner", "ERROR", "ensure_regen_health_write", 0, False, str(exc))
     return state
 
 
@@ -2187,6 +2194,7 @@ def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
     ctx = build_scan_ctx(con, full=bool(cfg("full", False)) if full is None else full,
                          layers=layers)
     db_state = {}
+    agg = [0, ""]   # plm-5r2: агрегат локален вызову (был модульный _QUIET_AGG)
     orig = {}                      # 🔴 V265 (тест p5): DELETE по path — нужна ОРИГИНАЛЬНАЯ
     for r in con.execute("SELECT path,size,mtime FROM snapshots"):
         db_state[os.path.normcase(r[0])] = [r[1], r[2]]   # регистр, а normcase-ключ
@@ -2197,8 +2205,8 @@ def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
             try:
                 for (p,) in con.execute("SELECT DISTINCT path FROM [%s]" % t):
                     has_path.setdefault(os.path.normcase(p), set()).add(name)
-            except sqlite3.Error:
-                pass
+            except sqlite3.Error as exc:              # plm-5: тихий пропуск → журнал
+                _LOG.emit("scanner", "WARN", "has_path_table", 0, False, "%s: %s" % (t, exc))
     has_model = {}
     for tbl, col in (("links", "parent"), ("derived", "child"), ("props", "child"),
                      ("family", "generic")):
@@ -2210,8 +2218,8 @@ def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
     markers = {}
     try:
         markers = {r[0]: r[1] for r in con.execute("SELECT k,v FROM meta WHERE k LIKE 'no%'")}
-    except sqlite3.Error:
-        pass
+    except sqlite3.Error as exc:                      # plm-5: тихий пропуск → журнал
+        _LOG.emit("scanner", "WARN", "markers_meta", 0, False, str(exc))
     ex = [str(x).replace("/", "\\").rstrip("\\").lower() for x in (exclude or []) if str(x).strip()]
     files = []
     stack = [folder]
@@ -2314,8 +2322,10 @@ def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
             for t in tables:
                 try:
                     con.execute("DELETE FROM [%s] WHERE path=?" % t, (op,))
-                except sqlite3.Error:
-                    pass
+                except sqlite3.Error as exc:              # plm-5: тихий пропуск → журнал (агрегат)
+                    agg[0] += 1
+                    if not agg[1]:
+                        agg[1] = "%s: %s" % (op, exc)
         con.execute("DELETE FROM meta WHERE k=?", ("nomedia:" + lp,))
         con.execute("DELETE FROM meta WHERE k=?", ("nomesh:" + lp,))
         stats["gone"] += 1
@@ -2323,6 +2333,8 @@ def smart_scan(folder, db=None, batch=500, full=None, exclude=None, layers=None,
     if not keep:
         con.close()
         plm_home.remove_tmp(draft)             # автозачистка черновика (V265) сохранена
+    if agg[0]:   # plm-5r2: сводка один раз на return, счётчик локален вызову
+        _LOG.emit("scanner", "ERROR", "gone_del_tables_op", 0, False, "%d: %s" % (agg[0], agg[1]))
     return draft, stats
 
 
@@ -2330,6 +2342,7 @@ def cleanup_gone(con, ctx, roots=None, exclude=None, seen=None):
     """V265 (перенесено из `engine.do_scan`, V176): чистка исключённых папок и
     пропавших файлов. Только по корням скана. Возвращает (purged_excl, gone)."""
     purged_excl = 0
+    agg = [0, ""]   # plm-5r2: агрегат локален вызову (был модульный _QUIET_AGG)
     ex = [str(x).replace("/", "\\").rstrip("\\").lower() for x in (exclude or []) if str(x).strip()]
     if ex:
         try:
@@ -2374,11 +2387,15 @@ def cleanup_gone(con, ctx, roots=None, exclude=None, seen=None):
                     for t in tables:
                         try:
                             con.execute("DELETE FROM [%s] WHERE path=?" % t, (p,))
-                        except sqlite3.Error:
-                            pass
+                        except sqlite3.Error as exc:              # plm-5: тихий пропуск → журнал (агрегат)
+                            agg[0] += 1
+                            if not agg[1]:
+                                agg[1] = "%s: %s" % (p, exc)
                 gone += 1
         except Exception as e:                 # noqa: BLE001
             _LOG.emit("scanner", "ERROR", "cleanup_gone_dead", 0, False, str(e))
+    if agg[0]:   # plm-5r2: сводка один раз на return, счётчик локален вызову
+        _LOG.emit("scanner", "ERROR", "gone_del_tables_dead", 0, False, "%d: %s" % (agg[0], agg[1]))
     return purged_excl, gone
 
 

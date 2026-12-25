@@ -1590,8 +1590,8 @@ def run_gui():
             c.close()
             if rows:
                 return rows
-        except Exception:
-            pass
+        except Exception as exc:                # plm-5: тихий пропуск → журнал
+            log_line("toolwin roots_by_folders: %s" % exc, "WARN")
         try:
             import engine as _e
             return json.loads(_e.meta_get("roots") or "null") or []
@@ -2100,8 +2100,8 @@ def run_gui():
             os.makedirs(REPORTS_DIR, exist_ok=True)
             with open(rep, "w", encoding="utf-8") as f:
                 f.write(txt)
-        except Exception:
-            pass
+        except Exception as exc:                # plm-5: тихий пропуск → журнал
+            log_line("toolwin purge_report_write: %s" % exc, "ERROR")
         lbl.config(text=head + (" · отчёт: %s" % os.path.basename(rep) if rep else ""))
         _text_window("Purge: ПЛАН (файлы не трогаются)", head, txt,
                      "отчёт: %s" % (os.path.basename(rep) if rep else "не сохранён"))
@@ -2705,8 +2705,8 @@ def run_gui():
                 row = _con.execute("SELECT volume FROM snapshots WHERE path=? LIMIT 1",
                                    (path,)).fetchone()
                 _vol = row[0] if row else None
-        except Exception:               # noqa: BLE001
-            pass
+        except Exception as exc:               # noqa: BLE001 — plm-5: тихий пропуск → журнал
+            log_line("toolwin volume_read: %s" % exc, "WARN")
         finally:
             try:
                 if _con is not None:
@@ -5412,8 +5412,8 @@ def run_gui():
                 m = row[0] if row else ""
             if m:
                 _bottom_show(m, pick=True)             # выбор сверху: низ строится, навигация пишется
-        except Exception:
-            pass
+        except Exception as exc:                # plm-5: тихий пропуск → журнал
+            log_line("toolwin startup_top_model: %s" % exc, "ERROR")
 
     root.after(300, _startup_top_model)             # дать окну разложиться перед первой картой
 
