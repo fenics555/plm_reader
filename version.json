@@ -2,7 +2,7 @@
  "version": "V280",
  "version_num": 280,
  "date": "25.12.2026",
- "notes": "tool.json: http-поле + полный commands (паритет schema)",
+ "notes": "make_version_json: актуальный путь bridge_check + sys.path",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -31,7 +31,7 @@
   "SHARE_copy.bat": "4eccb549a17251392337aeabbc3ef76233dfa3072beadff9d158cd6e932622ee",
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",
   "plm_reader_gui.bat": "8aeaa18f374f015dc12332cf993b73b69130c38fc1cb2b4559787e00ac8ec587",
-  "make_version_json.py": "62d606e4bc2feeb3a34eb6d3de345b77711c3d0274a937fd220f3b0d2ae2b12a",
+  "make_version_json.py": "5a524d5093b5b88e361fb371ea9992c7d06def00eb3ade448ef5428b6cc5f2fb",
   ".gitignore": "a83e1042796e3d9be09a20acfa36ad213f017c925739e78bfa64578519ec13a2",
   "AGENTS.md": "c9fc23869ee7d5ebe809b710e91d9dda0684d041b931d28b5dec3640ea936bbe",
   "plm_graph.py": "d8e22e877b85601e8c7b76017a76fea9712b499d38ce5af695592e1fb8c9d3c5",

@@ -159,10 +159,13 @@ def main():
     # 🔴 Закон №7 (Четыре Моста): release-гейт — неполные мосты отменяют сборку манифеста.
     try:
         import importlib.util as _ilu
-        _cands = [os.path.join(os.path.dirname(HERE), "dev", "bridge_check.py"),
+        _cands = [os.path.join(os.path.dirname(HERE), "AUDIT_PROGRAMM", "check", "bridge_check.py"),
                   os.path.join(os.path.dirname(HERE), "agent", "dev", "bridge_check.py")]
         _bc = next((c for c in _cands if os.path.isfile(c)), None)
         if _bc:
+            _bcdir = os.path.dirname(_bc)
+            if _bcdir not in sys.path:
+                sys.path.insert(0, _bcdir)          # bridge_check импортирует _paths из своей папки
             _spec = _ilu.spec_from_file_location("_bridge_check", _bc)
             _m = _ilu.module_from_spec(_spec)
             _spec.loader.exec_module(_m)
