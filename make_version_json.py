@@ -61,6 +61,9 @@ CODE_FILES = [
     "plm_db_worker.py",
     # V235: ИНДЕКСАТОР СТРУКТУРНЫХ ПОДПИСЕЙ АНАЛОГОВ (Контур 1 читает готовый индекс).
     "analog_index_worker.py",
+    # инвариант полноты: все неархивные .py корня обязаны быть в CODE_FILES
+    "geo_similarity_worker.py", "features_backfill_worker.py",
+    "explode_collect.py", "run_all_tests.py",
     # V221: API-СЛОЙ — управление PLM без вспомогательных скриптов (каркас + адаптер).
     # ИИ кладёт JSON в api\in, PLM исполняет своим методом, ответ — в api\out.
     "plm_api.py",
@@ -215,6 +218,22 @@ def main():
           % (ver, num, manifest["schema_version"], len(manifest["remove"]), len(files), out))
 
 
+def code_completeness_issues(here=None):
+    """Инвариант: каждый неархивный .py в корне HERE учтён в CODE_FILES (иначе уедет в obsolete)."""
+    root = here or HERE
+    code = set(CODE_FILES)
+    bad = []
+    try:
+        names = sorted(os.listdir(root))
+    except OSError:
+        return []
+    for fn in names:
+        p = os.path.join(root, fn)
+        if os.path.isfile(p) and fn.lower().endswith(".py") and fn not in code:
+            bad.append(fn)
+    return bad
+
+
 def verify(manifest_path=None):
     """V190: САМОПРОВЕРКА манифеста — сверить version.json с файлами на диске.
 
@@ -249,6 +268,8 @@ def verify(manifest_path=None):
                            % (tdata.get("version"), man.get("version")))
         except Exception as e:                              # noqa: BLE001
             bad.append("tool.json (не читается: %s)" % e)
+    for name in code_completeness_issues(HERE):
+        bad.append(name + " (не в CODE_FILES)")
     if bad:
         print("verify: РАСХОЖДЕНИЯ (%d): %s" % (len(bad), ", ".join(bad)))
     else:
