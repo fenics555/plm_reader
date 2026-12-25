@@ -17,6 +17,7 @@ sys.path.insert(0, HERE)
 os.chdir(HERE)
 import engine as E             # noqa: E402
 import plm_database as DB      # noqa: E402
+import plm_logger as _LOG      # noqa: E402
 
 fails = []
 tmp = tempfile.mkdtemp(prefix="v214_auto_")
@@ -42,8 +43,8 @@ try:
     _free = con.execute("PRAGMA freelist_count").fetchone()[0]
     _pc = con.execute("PRAGMA page_count").fetchone()[0]
     free_pct = (100.0 * _free / _pc) if _pc else 0.0
-except sqlite3.Error:
-    pass
+except sqlite3.Error as e:
+    _LOG.emit("db", "WARN", "pragma_freelist", 0, False, str(e))
 con.close()
 DB.set_schema_version(DB.SCHEMA_VERSION, db)
 print("freelist до авто-обслуживания: %.1f%% (порог %.1f%%)" % (free_pct, DB.AUTO_VACUUM_PCT))

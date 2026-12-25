@@ -29,6 +29,7 @@ import io as _io
 sys.stdout = _io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
 import plm_schema
+import plm_logger as _LOG
 import plm_api_adapter as AD
 
 BASE = "http://127.0.0.1:8765"
@@ -79,8 +80,8 @@ def make_dirs():
     for col in ("geo_sig", "topo_sig", "gt_hash"):
         try:
             con.execute("ALTER TABLE plm_analog_sig ADD COLUMN %s TEXT" % col)
-        except sqlite3.OperationalError:
-            pass
+        except sqlite3.OperationalError as e:
+            _LOG.emit("db", "WARN", "alter_plm_analog_sig", 0, False, str(e))
     con.execute("INSERT OR REPLACE INTO snapshots (path, model, seen) VALUES (?, ?, 'test')",
                 (r"D:\AI\PROBA\stress_all_plm\seed.prt", MODEL_SEED))
     con.execute("INSERT OR REPLACE INTO plm_analog_sig (model, n_feat, n_dim, n_mat, n_link, mass_avg,"
