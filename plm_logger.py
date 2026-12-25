@@ -13,7 +13,10 @@ r"""plm_logger.py — V242: сквозной структурированный 
 Двойная запись: строка уходит и в общий журнал дома (`home_log`, слой PLM) с полем
 `sublayer`, если модуль дома доступен; на чужой машине — только локальный JSONL.
 
-Выход: `emit()` ничего не печатает; `read()` — список строк; `stats()` — счётчики.
+Выход: `emit()` ничего не печатает; при сбое записи — ОДНОКРАТНЫЙ фолбэк по счётчику
+`_STATE`: строка в stderr и, если мост доступен, в общий журнал дома через `_home`
+(под `pythonw` stderr не виден, поэтому дом — второй обязательный канал).
+`read()` — список строк; `stats()` — счётчики.
 """
 import atexit
 import json
@@ -66,10 +69,30 @@ def _claim(stale=LOCK_STALE):
                 os.write(fd, str(os.getpid()).encode())
                 os.close(fd)
                 return LOCK_FILE
-        except OSError:
+        except OSError as exc:                     # журнал сам себя писать не может — фолбэк (stderr + дом), первый случай
+            _STATE["lock_stale_err"] = _STATE.get("lock_stale_err", 0) + 1
+            if _STATE["lock_stale_err"] == 1:
+                try:
+                    sys.stderr.write("plm_logger WARN lock_stale: %s\n" % exc)
+                except Exception:                  # noqa: BLE001
+                    pass
+                try:                               # V276: stderr под pythonw не виден — дом; _home→home_log, рекурсии нет
+                    _home("db", "WARN", "lock_stale", str(exc), "", "")
+                except Exception:                  # noqa: BLE001
+                    pass
             return None
         return None
-    except OSError:
+    except OSError as exc:
+        _STATE["lock_create_err"] = _STATE.get("lock_create_err", 0) + 1
+        if _STATE["lock_create_err"] == 1:
+            try:
+                sys.stderr.write("plm_logger ERROR lock_create: %s\n" % exc)
+            except Exception:                      # noqa: BLE001
+                pass
+            try:                                   # V276: stderr под pythonw не виден — дом (без рекурсии)
+                _home("db", "ERROR", "lock_create", str(exc), "", "")
+            except Exception:                      # noqa: BLE001
+                pass
         return None
 
 
@@ -200,8 +223,18 @@ def _append(path, line):
             except Exception:                              # noqa: BLE001
                 pass                                       # локальный lock — только страховка
             f.write(line + "\n")
-    except Exception:                                      # noqa: BLE001
-        pass
+    except Exception as exc:                               # noqa: BLE001 — emit отсюда невозможен (рекурсия), фолбэк: stderr + дом
+        _STATE["append_err"] = _STATE.get("append_err", 0) + 1
+        if _STATE["append_err"] == 1:
+            try:
+                sys.stderr.write("plm_logger ERROR append: %s\n" % exc)
+            except Exception:                              # noqa: BLE001
+                pass
+            try:                                           # V276: под pythonw stderr не виден; _home → home_log.emit, не emit/_append — рекурсии нет
+                sl = os.path.basename(path)[:-6]
+                _home(sl if sl in SUBLAYERS else "db", "ERROR", "append", str(exc), "", "")
+            except Exception:                              # noqa: BLE001
+                pass
     finally:
         _release(lock)
 

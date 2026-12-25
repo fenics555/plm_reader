@@ -290,12 +290,21 @@ def instances(model, engine_mod=None):
                     if inst and inst not in seen:
                         seen.add(inst)
                         out.append((inst, 1))
-            except Exception:                       # noqa: BLE001  (таблицы family может не быть)
-                pass
+            except Exception as exc:                # noqa: BLE001  (таблицы family может не быть)
+                try:
+                    import plm_logger
+                    plm_logger.emit("db", "WARN", "plm_links.instances", 0, False,
+                                    "family query: %s" % exc)
+                except Exception:                   # noqa: BLE001
+                    pass
         finally:
             con.close()
-    except Exception:                           # noqa: BLE001
-        pass
+    except Exception as exc:                    # noqa: BLE001
+        try:
+            import plm_logger
+            plm_logger.emit("db", "ERROR", "plm_links.instances", 0, False, str(exc))
+        except Exception:                       # noqa: BLE001
+            pass
     for e in load(engine_mod, channels=("family",)):
         if e["parent"].lower() == m.lower() and e["child"] not in seen:
             seen.add(e["child"])

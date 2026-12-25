@@ -1,5 +1,9 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
+> **Обновлено:** 25.12.2026 03:30 · **V277** — plm-4 prod-CRITICAL: логирование вместо тихих `except` (`plm_links.py:293,297`; `plm_queries.py:220,421,429,688,724`; `plm_reader.py:507` — журнал файла). `plm_logger.py:69,72,203` — сам журнал: `emit` внутри нельзя (рекурсия) → однократный фолбэк stderr + дом (`_home`, `home_log.emit`), анти-спам счётчиком; docstring приведён к факту. Новый тест `tests/test_logger_fallback_v276.py` (11 проверок, идемпотентен, latch, восстановление `sys.modules`).
+> · Причина: сбои локов/записи журнала, чтения связей/запросов и пути последнего файла терялись без следа; под `pythonw` stderr безмолвен — добавлен дом-канал.
+> · Тесты: новый тест ×2 подряд RC0; `audit_fixes_v220`/`facade_split`/`where_used_v241`/`audit_compare_v241`/`plm_logger_v242`/`logger_lock_v243`/`import_standalone` RC0; `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V277, `--verify` — после пересборки; все прогоны с `PLM_SANDBOX=1` и `PLM_SETTINGS` в `D:\AI\tmp`; `Z:` не тронута.
+
 > **Обновлено:** 25.12.2026 01:15 · **V276** — plm-3 prod-CRITICAL: логирование вместо тихих `except` (`plm_db_worker.py:84,122,171,232,347`; `plm_dbview.py:54,93,170,337,498` — `log_line` :595 не тронут; `plm_graph.py` 13 мест через ленивый `plm_logger.emit(...,"db",...)`, `_WARNED`-latch; `plm_history.py:91,172,264,339,387`). Агрегаты в циклах (`a1/a2_model_lookup`).
 > · Причина: сбои сохранения состояния воркера, сводок/фактов/поиска БД, чтения графа и истории терялись без следа; `print` в `plm_graph` под `pythonw` был безмолвен — заменён на журнал.
 > · Тесты: `test_topo_neighbors_v270`/`test_graph_symmetry`/`test_plm_logger_v242`/`test_ui_tabs_v218`/`test_import_standalone` зелёные (`PLM_SANDBOX=1`); `run_all_gates --fast --program plm_reader` EXIT 0 (9/9); F821=0; манифест V276, `--verify` — 61 файл.

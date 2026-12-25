@@ -217,7 +217,12 @@ def derived_map():
                 out.setdefault(c, []).append((b, k or ""))
         finally:
             con.close()
-    except Exception:
+    except Exception as exc:
+        try:
+            import plm_logger
+            plm_logger.emit("db", "ERROR", "plm_queries.derived_map", 0, False, str(exc))
+        except Exception:                       # noqa: BLE001
+            pass
         return {}
     return out
 
@@ -418,16 +423,26 @@ def plm_instances(model, limit=5000):
                     if inst and inst not in seen:
                         seen.add(inst)
                         out.append((inst, 1))
-            except Exception:                          # таблицы family может не быть — не беда
-                pass
+            except Exception as exc:                   # таблицы family может не быть — не беда
+                try:
+                    import plm_logger
+                    plm_logger.emit("db", "WARN", "plm_queries.plm_instances", 0, False,
+                                    "family query: %s" % exc)
+                except Exception:                      # noqa: BLE001
+                    pass
             try:
                 for inst, q in con.execute("SELECT child, MAX(qty) FROM links WHERE parent=? "
                                            "AND source='family' GROUP BY child ORDER BY child", (m,)):
                     if inst and inst not in seen:
                         seen.add(inst)
                         out.append((inst, q or 1))
-            except Exception:                          # noqa: BLE001
-                pass
+            except Exception as exc:                   # noqa: BLE001
+                try:
+                    import plm_logger
+                    plm_logger.emit("db", "ERROR", "plm_queries.plm_instances", 0, False,
+                                    "links family query: %s" % exc)
+                except Exception:                      # noqa: BLE001
+                    pass
         finally:
             con.close()
     except Exception:                              # noqa: BLE001
@@ -685,7 +700,12 @@ def plm_up_data(model, depth=8):
                 frontier = nxt
         finally:
             con.close()
-    except Exception:
+    except Exception as exc:
+        try:
+            import plm_logger
+            plm_logger.emit("db", "ERROR", "plm_queries.plm_up_data", 0, False, str(exc))
+        except Exception:                       # noqa: BLE001
+            pass
         return {}
     return out
 
@@ -721,7 +741,12 @@ def plm_down_data(model, depth=2):
                 frontier = nxt
         finally:
             con.close()
-    except Exception:
+    except Exception as exc:
+        try:
+            import plm_logger
+            plm_logger.emit("db", "ERROR", "plm_queries.plm_down_data", 0, False, str(exc))
+        except Exception:                       # noqa: BLE001
+            pass
         return {}
     return out
 
