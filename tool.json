@@ -46,8 +46,36 @@
     "geo_index_run",
     "geo_index_status",
     "geo_similar",
-    "purge_rollback"
+    "purge_rollback",
+    "backfill_media",
+    "db_backup",
+    "db_doctor",
+    "db_export",
+    "db_info",
+    "db_query",
+    "db_repair",
+    "db_stats",
+    "db_tables",
+    "db_view",
+    "log_list",
+    "log_tail",
+    "op_changes",
+    "op_check",
+    "op_tree",
+    "op_where",
+    "scan_start",
+    "scan_status",
+    "settings_get",
+    "settings_reset",
+    "settings_set",
+    "settings_spec",
+    "status",
+    "window_state"
   ],
+  "http": {
+    "file": "plm_http.py",
+    "marker": "/api/db_worker"
+  },
   "inputs": [
     {
       "name": "max_size_mb",

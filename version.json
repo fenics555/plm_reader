@@ -2,7 +2,7 @@
  "version": "V280",
  "version_num": 280,
  "date": "25.12.2026",
- "notes": "",
+ "notes": "tool.json: http-поле + полный commands (паритет schema)",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "6f0060ced39029c86be97e08c8a1c2730b67853a426b7a404a27f92cbc131739",
   "plm_web_api.py": "e6312d159689c794c75b660315fd4ddd62fb36f31ca49f90548ce82391dd2b82",
-  "tool.json": "1a590ce9205d70d619504d971311bbb74aefaac0ecda380600229fa293318655",
+  "tool.json": "ad1678299945778000ba8836db8b2f90edde4ec82e51b0501dbc0cad644be836",
   "smoke_plm_reader.py": "09f1ba54830841193d8838fee2d1f10454f94d7d768de90a81aceb2569a2e508",
   "plm_launcher.py": "2cc1c1684be1189ce9de0141c878a563e8d334c4dbdec5c08f1eca04fa842f1d",
   "START_PLM.bat": "c5a207c0fd9fa2c160858b08474be19d5e5dfe7d24b9f00d82454f6f455eaf4f",
