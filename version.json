@@ -1,8 +1,8 @@
 {
  "version": "V280",
  "version_num": 280,
- "date": "26.12.2026",
- "notes": "Z-3B: manifest rebuild for plm_reader.py/plm_scanner.py import-защиту",
+ "date": "27.12.2026",
+ "notes": "Z-6: sys.path приоритет plm_reader в точках входа + тест test_engine_syspath_z6",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "a8396bbb09fc328ed6ed46ac686acb30177704202d5f9dd2f7c25ff3203d5c8a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "e3a4a88c44d3b3a6bdfea42ff7c2067db8eb2e261e8306714517ba9b3966dd68",
-  "plm_reader.py": "d3b12118730470104ef10cea0005ca45611c24c1e44e19d9163b83acea072a66",
+  "plm_reader.py": "fc78096cd05fad199ccc999a186371d17611af45cca19918d1d079117307786a",
   "plm_toolwin.py": "79c56ecb44990fb1b453eca752e4f8cd7653ee195967c770b3d74173396dabe4",
   "plm_history.py": "4d5841aa1c5101230f96c6927833e5697cab2621563451f8bd280565324eb8af",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -36,7 +36,7 @@
   "AGENTS.md": "c9fc23869ee7d5ebe809b710e91d9dda0684d041b931d28b5dec3640ea936bbe",
   "plm_graph.py": "d8e22e877b85601e8c7b76017a76fea9712b499d38ce5af695592e1fb8c9d3c5",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
-  "plm_http.py": "ac4aa5519039c44689911c672c42c5d4d7ac216f4f28ca3d2416e904b07f2746",
+  "plm_http.py": "6ee94511ad5edb2a93fce9b5948b4cc2f3f7ae28d61ed4ad8c8f619acfe92187",
   "plm_web_api.py": "39bc53459c0878a5ee66120a954a58a6edc93bfa3461783a14dfff11921e693e",
   "tool.json": "26e92c31947b0e6a0052459991570632c226980fbc18b064a750d58183459195",
   "smoke_plm_reader.py": "3ae4365ab1e4488bd3854859d6b2fdb0af7ee419271427a78c12261f7126193e",
