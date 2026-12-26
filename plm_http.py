@@ -19,6 +19,9 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(HERE)  # корень tools\ (дом моста Агента)
+# Z-6 (27.12.2026): СВОЯ папка — ПЕРВОЙ в sys.path, иначе `import engine` по имени
+# резолвится в пакет Агента `tools\agent\engine` (plm_scanner.py:36-38).
+sys.path.insert(0, HERE)
 
 import plm_home as _H
 import plm_logger as _LOG

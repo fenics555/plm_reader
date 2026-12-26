@@ -27,6 +27,11 @@ import sys
 import threading
 import time
 
+# Z-6 (27.12.2026): СВОЯ папка — ПЕРВОЙ в sys.path (каноны engine.py:33), иначе `import engine`
+# по имени резолвится в пакет Агента `tools\agent\engine`.
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
 # Распил: модули (plm_history/…) тянут имена из plm_reader. Если plm_reader запущен как СКРИПТ
 # (__name__=="__main__", так его зовёт .bat), регистрируем его в sys.modules под именем 'plm_reader',
 # иначе `from plm_reader import ...` переимпортирует файл и зациклится (ImportError).
