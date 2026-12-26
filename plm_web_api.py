@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """plm_web_api.py — READ-ONLY API 4-зонного пульта внутри PLM Reader V230.
 
 Читает активную базу (`engine.active_db()`) строго `uri=True, mode=ro`.
@@ -39,9 +39,20 @@ except ImportError:
 auth = _auth
 
 PLM_DIR = Path(__file__).resolve().parent
+ENGINE_FILE = str(PLM_DIR / "engine.py")
 try:
     sys.path.insert(0, str(PLM_DIR))
-    import engine as _engine
+    # Канон plm_queries.py:25-41: по имени `engine` может разрешиться пакет Агента
+    mod = sys.modules.get("engine")
+    if mod is not None and os.path.normcase(getattr(mod, "__file__", "") or "") == os.path.normcase(ENGINE_FILE):
+        _engine = mod
+    else:
+        _engine = sys.modules.get("plm_reader_engine")
+        if _engine is None:
+            spec = importlib.util.spec_from_file_location("plm_reader_engine", ENGINE_FILE)
+            _engine = importlib.util.module_from_spec(spec)
+            sys.modules["plm_reader_engine"] = _engine
+            spec.loader.exec_module(_engine)
     LOCAL_DB = Path(_engine.active_db())
 except Exception:
     LOCAL_DB = PLM_DIR / "db" / "plm_reader.db"

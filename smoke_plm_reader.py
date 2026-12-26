@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 r"""smoke_plm_reader.py — Э3 (V225): дымовая проверка plm_reader, точка входа для агента-ноги.
 
 Headless: БЕЗ Tk-окон, БЕЗ Z:, БЕЗ боевой базы — всё пишется только в %TEMP%\kilo\smoke_e3.

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 r"""
 plm_database.py — DATABASE: обслуживание базы ПЛМ (владелец схемы).
 
