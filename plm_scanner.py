@@ -17,6 +17,7 @@ r"""plm_scanner.py — РОЛЬ: СКАНЕР (ЕДИНСТВЕННЫЙ, кто 
 # ═══════════════════════════════════════════════════════════════════════════
 # ЧАСТЬ A. ЧТЕНИЕ И РАЗБОР ФАЙЛА CREO (было `scanner_plm.py`)
 # ═══════════════════════════════════════════════════════════════════════════
+import importlib.util
 import os
 import re
 import struct
@@ -31,6 +32,26 @@ import plm_logger as _LOG   # V242: сквозной журнал по подс�
 # Итог: `AttributeError: module 'creo_read' has no attribute 'param'`. Лечение: СВОЯ папка — первой.
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+# Z-3B (26.12.2026): по образцу plm_queries.py:25-41 — движок грузится ПО ПУТИ ФАЙЛА
+# (`plm_reader\engine.py`), а не по имени: по имени `engine` в живом процессе разрешается
+# пакет дома Агента (`tools\agent\engine\__init__.py`), где нет `connect()`.
+ENGINE_FILE = os.path.join(HERE, "engine.py")
+_ENGINE_NAME = "plm_reader_engine"
+
+
+def _engine():
+    """Движок по пути файла; если под именем `engine` уже наш же движок — берём его."""
+    mod = sys.modules.get("engine")
+    if mod is not None and os.path.normcase(getattr(mod, "__file__", "") or "") == os.path.normcase(ENGINE_FILE):
+        return mod
+    mod = sys.modules.get(_ENGINE_NAME)
+    if mod is None:
+        spec = importlib.util.spec_from_file_location(_ENGINE_NAME, ENGINE_FILE)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[_ENGINE_NAME] = mod
+        spec.loader.exec_module(mod)
+    return mod
 
 # ═════════════════════════════════════════════════════════════════════════════
 # СЛОВАРЬ ТИПОВ ЭЛЕМЕНТОВ Creo (pfcFeatureType) — 314 значений. §171
@@ -1864,7 +1885,7 @@ def ensure_regen_status(path, model, con=None, db=None):
                     "VALUES (?,?,?,?,?,?)", row)
                 con.commit()
             except sqlite3.OperationalError:          # соединение `ro` → пишем через нормальный connect
-                import engine as _e
+                _e = _engine()                     # Z-3B: движок по пути файла, не по имени
                 wc = _e.connect(db=db)
                 try:
                     wc.execute(

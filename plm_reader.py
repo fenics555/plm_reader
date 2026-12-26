@@ -17,6 +17,7 @@ r"""PLM Reader — автономный просмотр данных издел
 import argparse
 import csv
 import datetime
+import importlib.util
 import json
 import os
 import queue
@@ -524,7 +525,28 @@ COLS_WIDTH = {"Обозначение": 130, "Наименование": 210, "�
 # V209 (P1): перенесены в plm_history.py (см. импорт ниже).
 
 # ==== 07.10.2026: честная история для СКОПИРОВАННЫХ моделей ====
-import engine as eng   # движок: нужен хелперам ниже (импорт чистый — только stdlib)
+# Z-3B (26.12.2026): по образцу plm_queries.py:25-41 — движок грузится ПО ПУТИ ФАЙЛА
+# (`plm_reader\engine.py`). По имени `engine` в живом процессе разрешается пакет дома
+# Агента (`tools\agent\engine\__init__.py`), где нет `full_tree_lines`/хелперов ниже.
+ENGINE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "engine.py")
+_ENGINE_NAME = "plm_reader_engine"
+
+
+def _engine():
+    """Движок по пути файла; если под именем `engine` уже наш же движок — берём его."""
+    mod = sys.modules.get("engine")
+    if mod is not None and os.path.normcase(getattr(mod, "__file__", "") or "") == os.path.normcase(ENGINE_FILE):
+        return mod
+    mod = sys.modules.get(_ENGINE_NAME)
+    if mod is None:
+        spec = importlib.util.spec_from_file_location(_ENGINE_NAME, ENGINE_FILE)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[_ENGINE_NAME] = mod
+        spec.loader.exec_module(mod)
+    return mod
+
+
+eng = _engine()   # движок: нужен хелперам ниже (импорт чистый — только stdlib)
 full_tree_lines = eng.full_tree_lines  # реэкспорт для вкладки «Дерево текстом» (V219)
 # Creo при копировании переносит в файл историю исходной модели. Раньше вкладка «История файла»
 # печатала эти записи под ТЕКУЩИМ именем (АЛ116-…), хотя до копии модель называлась иначе
