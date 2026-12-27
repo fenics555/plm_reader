@@ -69,7 +69,7 @@ check("контроль: без гарантии `engine` резолвится �
 
 # 2) Точки входа: после их импорта чистый процесс резолвит `engine` в plm_reader\engine.py.
 existing = []
-for name in ("plm_http.py", "plm_reader.py", "plm_web_api.py", "plm_cli.py", "plm_gui.py"):
+for name in ("plm_http.py", "plm_reader.py", "plm_web_api.py", "plm_cli.py", "plm_gui.py", "plm_scanner.py"):
     path = os.path.join(PLM, name)
     if not os.path.exists(path):
         print("FACT " + name + ": файл отсутствует — зафиксировано, не тестируется")
@@ -79,6 +79,19 @@ for name in ("plm_http.py", "plm_reader.py", "plm_web_api.py", "plm_cli.py", "pl
     ins_m = re.search(r"^\s*sys\.path\.insert\(0, (?:HERE|str\(PLM_DIR\))\)", src, re.M)
     check(name + ": каноническая вставка sys.path на уровне модуля", ins_m is not None,
           "insert@%d" % (ins_m.start() if ins_m else -1))
+    if name == "plm_scanner.py":
+        # plm_scanner не делает поимённого `import engine`: движок грузится по пути файла
+        # под своим именем (plm_scanner.py:38-50, Z-3B) — ветка статическая, по порядку строк.
+        eng_name_m = re.search(r'_ENGINE_NAME = "plm_reader_engine"', src)
+        load_m = re.search(r'spec_from_file_location\((?:"plm_reader_engine"|_ENGINE_NAME), ENGINE_FILE\)', src)
+        check(name + ": движок грузится по пути файла под именем plm_reader_engine",
+              eng_name_m is not None and load_m is not None,
+              "load@%d" % (load_m.start() if load_m else -1))
+        if ins_m is not None and load_m is not None:
+            check(name + ": вставка стоит до загрузки движка по пути файла",
+                  ins_m.start() < load_m.start(),
+                  "insert@%d engine_load@%d" % (ins_m.start(), load_m.start()))
+        continue
     m_engine = re.search(r"^\s*import engine\b", src, re.M)
     if ins_m is not None and m_engine is not None:
         check(name + ": вставка стоит до поимённого `import engine`", ins_m.start() < m_engine.start(),

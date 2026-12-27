@@ -16,6 +16,11 @@ import shutil
 import sys
 import tempfile
 
+try:  # Windows-консоль cp1251/cp1252: печатаем UTF-8, но без жёсткого краша
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+except Exception as e:  # noqa: BLE001 — консоль cp1251 не должна ронять вывод
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 os.chdir(HERE)
