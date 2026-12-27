@@ -4,6 +4,16 @@ import datetime
 import json
 import os
 import re
+import sys
+
+_WERRS = 0
+
+
+def _warn(line):
+    global _WERRS
+    if _WERRS == 0:
+        _WERRS = 1
+        print("plm_dbview ERROR %s" % line, file=sys.stderr, flush=True)
 
 # 🔴 V159 (03.11.2026): РАЗОРВАН ЦИКЛ `plm_dbview ↔ plm_reader`.
 # Было: `from plm_reader import CACHE_FILE, DATA_DIR, DB_FILE, LOG_DIR, datetime, json, os, re`,
@@ -597,8 +607,8 @@ def log_line(text, level="INFO"):
         os.makedirs(LOG_DIR, exist_ok=True)
         with open(os.path.join(LOG_DIR, "plm_reader.log"), "a", encoding="utf-8") as f:
             f.write("%s  %s\n" % (datetime.datetime.now().strftime("%d.%m.%Y %H:%M:%S"), text))
-    except Exception:
-        pass
+    except Exception as exc:
+        _warn("plm_reader.log (текстовый) запись: %s" % exc)
     try:
         import plm_logger as _LOG
         _LOG.emit("db", level, "plm_dbview", 0, level == "INFO" or level == "ACTION", text)
