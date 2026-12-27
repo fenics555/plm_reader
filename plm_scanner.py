@@ -30,8 +30,7 @@ import plm_logger as _LOG   # V242: сквозной журнал по подс�
 # папка `agent\` вставала ПЕРВОЙ, и `import creo_read` подхватывал СТАРУЮ общую библиотеку
 # (`agent\creo_read.py`, 7 КБ, БЕЗ `param`/`compose`) вместо своей копии рядом (18 КБ).
 # Итог: `AttributeError: module 'creo_read' has no attribute 'param'`. Лечение: СВОЯ папка — первой.
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+sys.path.insert(0, HERE)
 
 # Z-3B (26.12.2026): по образцу plm_queries.py:25-41 — движок грузится ПО ПУТИ ФАЙЛА
 # (`plm_reader\engine.py`), а не по имени: по имени `engine` в живом процессе разрешается
