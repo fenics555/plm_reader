@@ -2,7 +2,7 @@
  "version": "V280",
  "version_num": 280,
  "date": "27.12.2026",
- "notes": "",
+ "notes": "F-2: unconditional sys.path.insert(0, HERE) in plm_scanner",
  "schema_version": 12,
  "repo": "fenics555/plm_reader",
  "remove": [
@@ -62,7 +62,7 @@
   "plm_build_links.py": "d7e82f8d6b14e04c870bbec8499bdf01f50f7232213f8b37c0b643cd844b97a9",
   "plm_database.py": "956c63b84e114befb99487f4c8c77e2feb5d9ec897f418690d2206a0fedd36fb",
   "plm_graph_build.py": "4c6a9bc663423754932429b7ba6f5929505955134b104b1ee3d183239ab9556e",
-  "plm_scanner.py": "0f1cf4c84b38645ae011a084bc626a7e1668364b61ecd868051a85bced8723e1",
+  "plm_scanner.py": "f8bfc1240965abfb0005b4ddc589f0f3abbd3369419566b76e8b76f29405e676",
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
   "plm_db_worker.py": "89ae32320fcc7cfa660c71a2afb26373c5430ca6a3d2e7f4d5c0cd7b5d6f7f06",
   "analog_index_worker.py": "6b1f0aaa36abf8b048c652a76c84ff4f772d6191b7319d7df5f7132c317a8ee6",
